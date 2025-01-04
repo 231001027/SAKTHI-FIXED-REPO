@@ -70,6 +70,16 @@ const Additional_Filter = (props) => {
     return JSON.parse(JSON.stringify(data));
   };
 
+  let trainingFiltered;
+  if (props.type) {
+    trainingFiltered = props.data.training.filter(
+      (ele) => ele.type == props.type
+    );
+  } else {
+    trainingFiltered = props.data.training;
+  }
+  console.log(trainingFiltered);
+
   const openTraining = (training_id) => {
     setCurrentDept(null);
     setCurrentEmp(null);
@@ -103,7 +113,7 @@ const Additional_Filter = (props) => {
   };
 
   let trainData = [];
-  props.data.training.map((element) => {
+  trainingFiltered.map((element) => {
     let cl = clone(element);
     delete cl["created_at"];
     delete cl["updated_at"];
@@ -138,8 +148,13 @@ const Additional_Filter = (props) => {
         dt["emp_id"] = empl.emp_id;
         let s = "";
         empl.attendence_details.map((atde) => {
+          if (
+            trainingFiltered.filter((ele) => ele.id == atde.training).length ==
+            0
+          )
+            return;
           s +=
-            props.dataHandler.getDataById(props.data.training, atde.training)
+            props.dataHandler.getDataById(trainingFiltered, atde.training)
               .name +
             ":" +
             atde.attended_days +
@@ -166,9 +181,13 @@ const Additional_Filter = (props) => {
       dt["emp_id"] = empl.emp_id;
       let s = "";
       empl.attendence_details.map((atde) => {
+        if (
+          trainingFiltered.filter((ele) => ele.id == atde.training).length == 0
+        )
+          return;
         s +=
-          props.dataHandler.getDataById(props.data.training, atde.training)
-            .name + ";";
+          props.dataHandler.getDataById(trainingFiltered, atde.training).name +
+          ";";
       });
       dt["attendence"] = s;
       out.push(dt);
@@ -214,7 +233,7 @@ const Additional_Filter = (props) => {
                   <FilterPop
                     selected={openTraining}
                     heading={"Training"}
-                    data={props.data.training}
+                    data={trainingFiltered}
                   ></FilterPop>
                 </MDBDropdownMenu>
               </MDBDropdown>
@@ -282,6 +301,24 @@ const Additional_Filter = (props) => {
         </div>
         <div className="rightcont">
           <div className="needbot" style={{ width: "98%" }}>
+            {currentDept && (
+              <h1 style={{ marginLeft: "2%", marginTop: "2%" }}>
+                {
+                  props.data.department.filter(
+                    (ele) => ele.id == currentDept
+                  )[0].name
+                }
+              </h1>
+            )}
+            {currentTraining && (
+              <h1 style={{ marginLeft: "2%", marginTop: "2%" }}>
+                {
+                  props.data.training.filter(
+                    (ele) => ele.id == currentTraining
+                  )[0].name
+                }
+              </h1>
+            )}
             {!currentEmp && (
               <div
                 style={{
@@ -329,7 +366,7 @@ const Additional_Filter = (props) => {
                                             1 +
                                             ") " +
                                             props.dataHandler.getDataById(
-                                              props.data.training,
+                                              trainingFiltered,
                                               train
                                             ).name}
                                         </div>
@@ -392,14 +429,17 @@ const Additional_Filter = (props) => {
                 </ul>
               </div>
             )}
+
             {/* {console.log(props.data.employees)} */}
-            {currentDept && (<span className="countval">
-              No of employee : {props.data.departmentCount2[currentDept]}
-              {/* <br></br> */}
-            </span>)}
+            {currentDept && (
+              <span className="countval">
+                No of employee : {props.data.departmentCount2[currentDept]}
+                {/* <br></br> */}
+              </span>
+            )}
             {currentDept && (
               <div>
-              <br></br>
+                <br></br>
                 <h2 style={{ paddingLeft: "1rem" }}>&nbsp;Trainings :</h2>
                 <ul className="deptna">
                   {props.data.revlinks[currentDept] == null ? (
@@ -407,6 +447,11 @@ const Additional_Filter = (props) => {
                   ) : (
                     props.data.revlinks[currentDept].map((dept) => {
                       let ct = 0;
+                      if (
+                        trainingFiltered.filter((ele) => ele.id == dept)
+                          .length == 0
+                      )
+                        return;
                       if (props.data.employeebyTraining[dept] != null)
                         ct = props.data.employeebyTraining[dept].length;
                       colorcount += 1;
@@ -547,6 +592,12 @@ const Additional_Filter = (props) => {
                               </td>
                               <td id="bccc" style={{ color: "black" }}>
                                 {empl.attendence_details.map((atde) => {
+                                  if (
+                                    trainingFiltered.filter(
+                                      (ele) => ele.id == atde.training
+                                    ).length == 0
+                                  )
+                                    return;
                                   return (
                                     <div
                                       style={{
@@ -651,6 +702,12 @@ const Additional_Filter = (props) => {
                                       </td>
                                       <td id="bccc" style={{ color: "black" }}>
                                         {empl.attendence_details.map((atde) => {
+                                          if (
+                                            trainingFiltered.filter(
+                                              (ele) => ele.id == atde.training
+                                            ).length == 0
+                                          )
+                                            return;
                                           if (atde.attended_days == 0)
                                             return (
                                               <div>

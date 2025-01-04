@@ -7,12 +7,13 @@ const { default: Submit } = require("./inputs/Submit");
 
 let FormContainer = (props) => {
   let [dataState, setDataState] = useState([]);
+  let [refresh, setRefresh] = useState(true);
+
   let [logText, setLogText] = useState("");
   let [dangerLog, setDangerLog] = useState(false);
   if (dataState.length == 0) {
     let data = [];
     props.children.map((element) => {
-      console.log(element.type.displayName)
       if (element.type.displayName == "TextInput") {
         if ("value" in element.props) {
           data.push({ value: element.props.value, name: element.props.name });
@@ -61,15 +62,16 @@ let FormContainer = (props) => {
             value: [],
           });
         }
-      }
-      else if (element.type.displayName == "FileUpload") {
+      } else if (element.type.displayName == "FileUpload") {
         if ("value" in element.props) {
-          data.push({ value: element.props.value, name: "f@j"+element.props.name });
+          data.push({
+            value: element.props.value,
+            name: "f@j" + element.props.name,
+          });
         } else {
           data.push({ value: "", name: "f@j" + element.props.name });
         }
-      }
-      else {
+      } else {
         data.push([]);
       }
     });
@@ -83,15 +85,11 @@ let FormContainer = (props) => {
         alert("only one data present! create other data to delete this");
         return;
       }
-      console.log(dataState)
     for (let el in dataState) {
       let ele = dataState[el];
-      console.log(ele.value)
-      if(!("value" in ele)){
-        continue
+      if (!("value" in ele)) {
+        continue;
       }
-
-      console.log(dataState)
 
       if (!("options" in ele)) {
         if (ele.value == "") {
@@ -117,8 +115,6 @@ let FormContainer = (props) => {
       }
     }
 
-
-
     // console.log(data);
     axios
       .post(
@@ -131,8 +127,9 @@ let FormContainer = (props) => {
           alert("Data Entry Success");
         } else setDangerLog(true);
         setLogText(response.result);
-        alert(response.data);
         await props.dataHandler.updateData();
+        alert(response.data);
+        if (props.setEditUpdate) props.setEditUpdate(true);
       })
       .catch(function (error) {
         // console.log(error);
@@ -147,13 +144,13 @@ let FormContainer = (props) => {
     <div className="form-container">
       {dataState.length != 0
         ? props.children.map((element) => {
-          indexELement += 1;
-          return React.cloneElement(element, {
-            data: dataState,
-            setDataState: setDataState,
-            index: indexELement - 1,
-          });
-        })
+            indexELement += 1;
+            return React.cloneElement(element, {
+              data: dataState,
+              setDataState: setDataState,
+              index: indexELement - 1,
+            });
+          })
         : null}
       <Submit sendData={submit}></Submit>
       <br></br>

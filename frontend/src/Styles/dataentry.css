@@ -84,6 +84,8 @@
   flex-direction: row;
   margin-top: 2%;
   margin-bottom: 2%;
+  width: 100%;
+  flex-wrap: wrap;
 }
 .selected-option-list-item {
   height: 35px;
@@ -98,6 +100,7 @@
   font-size: large;
   justify-content: space-between;
   margin-right: 2%;
+  margin-bottom: 2%;
 }
 .selected-option-btn {
   background-color: red;
@@ -148,7 +151,7 @@
   color: #223343;
   transition: all 200ms ease;
 }
-.multi-field-selectall:hover{
+.multi-field-selectall:hover {
   background-color: #c8cdd1;
 
   font-size: medium;

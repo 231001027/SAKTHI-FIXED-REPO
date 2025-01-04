@@ -21,6 +21,12 @@ const SingleOptionInput = (props) => {
         disabled={props.disabled}
       >
         {props.options.map((element) => {
+          if (props.options.length == 2)
+            console.log(
+              element.id == props.selected,
+              element.id,
+              props.selected
+            );
           return (
             <option value={element.id} selected={element.id == props.selected}>
               {element.name}

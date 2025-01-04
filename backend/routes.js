@@ -11,7 +11,6 @@ const storage = multer.diskStorage({
     cb(null, "uploads/"); // Directory to save uploaded files
   },
   filename: (req, file, cb) => {
-    console.log(100)
     cb(null, (req.filename || "default") + path.extname(file.originalname)); // Rename file with timestamp
   },
 });
@@ -23,8 +22,6 @@ const fs = require("fs");
 if (!fs.existsSync("uploads")) {
   fs.mkdirSync("uploads");
 }
-
-
 
 let DBAction = new DBActionC();
 router.get("/", async (req, res) => {
@@ -63,9 +60,11 @@ router.get("/", async (req, res) => {
     nominationtable: nomination,
     empunderTrain: 0,
     trainingBySchedules: {},
+    trainingBySchedules2: {},
     trainingAttendenceEmp: {},
     trainingDeptAttendence: {},
     deptSpecificAttendence: {},
+    nominationByDateTraining: {},
     DbarGF: {},
     DbarGF2: {},
     filter: {
@@ -73,6 +72,23 @@ router.get("/", async (req, res) => {
       department: department,
     },
   };
+
+  trainingType.forEach((element) => {
+    data.nominationByDateTraining[element.id] = {};
+  });
+
+  schedule.forEach((element) => {
+    data.nominationByDateTraining[element.name_id][element.id] = [];
+  });
+
+  nomination.forEach((element) => {
+    let training_id = schedule.filter((ele) => ele.id == element.training_id)[0]
+      .name_id;
+    data.nominationByDateTraining[training_id][element.training_id].push(
+      element.employee_id
+    );
+  });
+
   trainingDepartment.forEach((element) => {
     if (data.links[element.trainingtype_id]) {
       data.links[element.trainingtype_id].push(element.department_id);
@@ -95,12 +111,11 @@ router.get("/", async (req, res) => {
       data.trainingCount[element.training_id] = 1;
     }
   });
-  employees.forEach(element => {
+  employees.forEach((element) => {
     if (data.departmentCount2[element.department_id]) {
       data.departmentCount2[element.department_id] += 1;
-    }
-    else {
-      data.departmentCount2[element.department_id] = 1
+    } else {
+      data.departmentCount2[element.department_id] = 1;
     }
   });
 
@@ -181,6 +196,7 @@ router.get("/", async (req, res) => {
 
   trainingType.forEach((element) => {
     data.trainingBySchedules[element.id] = [];
+    data.trainingBySchedules2[element.id] = [];
   });
 
   schedule.forEach((element) => {
@@ -192,7 +208,12 @@ router.get("/", async (req, res) => {
     ele.TrainerName = DBAction.getDataById(trainer, ele["trainer_id"]).name;
     delete ele["trainer_id"];
 
+    let ele2 = {};
+    ele2["id"] = ele.id;
+    ele2["name"] = ele.tp_code + " -> " + ele.from_date.substring(0, 10);
+    console.log(ele2);
     data.trainingBySchedules[element.name_id].push(ele);
+    data.trainingBySchedules2[element.name_id].push(ele2);
   });
 
   schedule.forEach((element) => {
@@ -370,6 +391,7 @@ router.post("/addTraining", async (req, res) => {
   let status = await DBAction.addToTable("training_trainingtype", req.body, [
     "description",
     "name",
+    "type",
   ]);
   if (status != "Data Insertion Successfull") {
     res.send(status);
@@ -573,16 +595,19 @@ router.post("/addAttendance", async (req, res) => {
   res.send(status);
 });
 
-
-router.post("/file/:name", async (req, res,next) => {
-  req.filename = req.params.name
-  next()
-}, upload.single("file"), async (req, res) => {
-  if (!req.file) {
-    return res.status(400).send("No file uploaded.");
+router.post(
+  "/file/:name",
+  async (req, res, next) => {
+    req.filename = req.params.name;
+    next();
+  },
+  upload.single("file"),
+  async (req, res) => {
+    if (!req.file) {
+      return res.status(400).send("No file uploaded.");
+    }
+    res.send(`File uploaded as ${req.file.filename}`);
   }
-  res.send(`File uploaded as ${req.file.filename}`);
-  console.log("recie")
-})
+);
 
 module.exports = router;

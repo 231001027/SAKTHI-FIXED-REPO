@@ -47,6 +47,64 @@ nav ul li a {
 .a.active,
 .a:hover {
   background-color: #eaf0f6;
-  color: #223343;
-  transition: .5s;
-}   
+  color: white;
+  transition: 0.5s;
+}
+
+.a {
+  text-decoration: none;
+  color: white;
+  /* padding: 10px 15px; */
+  /* display: inline-block; */
+}
+.repbtn {
+  padding: 10px 15px;
+}
+.a:hover {
+  background-color: #555;
+  border-radius: 5px;
+}
+
+.drpliup {
+  position: relative;
+}
+.drpdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  background-color: white;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+  display: none;
+  z-index: 10;
+}
+
+.drpdown li {
+  text-align: left;
+}
+
+.drpdown .lllink {
+  display: block;
+  padding: 0px 15px;
+  text-decoration: none;
+  color: black;
+  font-size: 14px;
+  /* border: 2px; */
+  border-radius: 5px;
+}
+
+.drpdown .lllink:hover {
+  background-color: #f5f5f5;
+}
+
+.drpliup:hover .drpdown {
+  display: block;
+}
+Link:hover {
+  color: white;
+}
+a:hover {
+  color: white;
+}

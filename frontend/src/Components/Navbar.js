@@ -8,21 +8,33 @@ const Navbar = () => {
     <div>
       <nav>
         <label class="logo" style={{ letterSpacing: "3px" }}>
-          T Maps
+          T MAP
         </label>
-        <ul>
+        <ul className="nav-menu">
           <li>
             <Link className="a" to="/">
               Home
             </Link>
           </li>
-          <li>
-            <Link className="a" to="filter">
+          <li className="drpliup">
+            <Link className="a repbtn" to="filter">
               Reports
             </Link>
+            <ul className="drpdown">
+              <li>
+                <Link className="lllink" to="/filter-internal">
+                  Internal
+                </Link>
+              </li>
+              <li>
+                <Link className="lllink" to="/filter-external">
+                  External
+                </Link>
+              </li>
+            </ul>
           </li>
           <li>
-            <Link className="a" to="data-entry">
+            <Link className="a" to="/data-entry">
               ADD DATA
             </Link>
           </li>

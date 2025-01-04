@@ -137,6 +137,20 @@ export const Main = () => {
                 dataHandler={dataHandler}
               ></Additional_Filter>
             </Route>
+            <Route exact path="/filter-internal">
+              <Additional_Filter
+                data={data}
+                dataHandler={dataHandler}
+                type={"in"}
+              ></Additional_Filter>
+            </Route>
+            <Route exact path="/filter-external">
+              <Additional_Filter
+                data={data}
+                type={"ex"}
+                dataHandler={dataHandler}
+              ></Additional_Filter>
+            </Route>
             <Route exact path="/data-entry">
               <DataEntry data={data} dataHandler={dataHandler}></DataEntry>
             </Route>

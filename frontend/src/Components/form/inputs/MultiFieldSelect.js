@@ -34,7 +34,6 @@ const RowData = (props) => {
 const MultiFieldSelect = (props) => {
   let options = props.options;
   if (!props.options) options = [];
-  console.log(options);
   let [selectState, setSelectState] = useState(true);
   const delValue = (val) => {
     let datae = JSON.parse(JSON.stringify(props.data));
@@ -69,7 +68,6 @@ const MultiFieldSelect = (props) => {
       setSelectState(!selectState);
     }
   };
-
   return (
     <div className="multi-field-select">
       <button className="multi-field-selectall" onClick={selectStateEvent}>
@@ -98,7 +96,7 @@ const MultiFieldSelect = (props) => {
           ></RowData>
         );
       })}
-    <br/>
+      <br />
     </div>
   );
 };

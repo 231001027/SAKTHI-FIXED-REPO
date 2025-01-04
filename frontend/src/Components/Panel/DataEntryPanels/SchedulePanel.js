@@ -71,7 +71,7 @@ const SchedulePanel = (props) => {
         ></SingleOptionInput>
         <TextInput type="number" label="Duration" name="duration"></TextInput>
         <TextInput type="date" label="Start Date" name="from_date"></TextInput>
-        <TextInput label="Training Ground" name="training_area"></TextInput>
+        <TextInput label="Training Venue" name="training_area"></TextInput>
         <SingleOptionInput
           label="Trainer"
           name="trainer_id"
@@ -117,7 +117,7 @@ const SchedulePanel = (props) => {
             name="from_date"
           ></TextInput>
           <TextInput
-            label="Training Ground"
+            label="Training Venue"
             value={currentEdit.training_area}
             name="training_area"
           ></TextInput>

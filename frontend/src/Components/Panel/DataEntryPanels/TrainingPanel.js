@@ -7,7 +7,15 @@ import DataOptionPanel from "./DataOptionPanel";
 
 const TrainingPanel = (props) => {
   let [currentEdit, setCurrentEdit] = useState(props.data.training[0]);
-  // console.log(props.data.links, currentEdit);
+  let [editUpdate, setEditUpdate] = useState(false);
+  if (editUpdate) {
+    let min = 0;
+    let max = props.data.training.length;
+    setCurrentEdit(
+      props.data.training[Math.floor(Math.random() * (max - min)) + min]
+    );
+    setEditUpdate(false);
+  }
   return (
     <DataOptionPanel dataLabel="Training">
       <FormContainer
@@ -17,6 +25,14 @@ const TrainingPanel = (props) => {
       >
         <TextInput label="Training Name" name="name"></TextInput>
         <TextInput label="Training Description" name="description"></TextInput>
+        <SingleOptionInput
+          label="Training Type"
+          name="type"
+          options={[
+            { name: "Internal", value: "in", id: "in" },
+            { name: "External", value: "ex", id: "ex" },
+          ]}
+        ></SingleOptionInput>
         <MultiOptionInput
           label="Departments"
           name="depts"
@@ -34,6 +50,7 @@ const TrainingPanel = (props) => {
         action="editTraining"
         key={Math.floor(Math.random() * 10000)}
         additionalData={[{ name: "id", value: currentEdit.id }]}
+        setEditUpdate={setEditUpdate}
       >
         <SingleOptionInput
           label="Training"
@@ -52,6 +69,15 @@ const TrainingPanel = (props) => {
           value={currentEdit.description}
           name="description"
         ></TextInput>
+        <SingleOptionInput
+          label="Training Type"
+          name="type"
+          options={[
+            { name: "Internal", value: "in", id: "in" },
+            { name: "External", value: "ex", id: "ex" },
+          ]}
+          selected={currentEdit.type}
+        ></SingleOptionInput>
         <MultiOptionInput
           label="Departments"
           name="depts"

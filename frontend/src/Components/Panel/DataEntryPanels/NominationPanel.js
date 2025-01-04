@@ -4,6 +4,7 @@ import DataOptionPanel from "./DataOptionPanel";
 import SingleOptionInput from "../../form/inputs/SingleOptionInput";
 import MultiFieldSelect from "../../form/inputs/MultiFieldSelect";
 import TextInputHint from "../../form/inputs/TextInputHint";
+import AddRemoveButton from "../../form/inputs/AddRemoveButton";
 
 const NominationPanel = (props) => {
   let [employeeHint, setEmployeeHint] = useState("");
@@ -15,9 +16,13 @@ const NominationPanel = (props) => {
           (ele) => ele.id == props.data.schedule[0].name_id
         )[0]
   );
+  let [currentSchedule, setCurrentSchedule] = useState(
+    props.data.schedule.length == 0 ? 0 : props.data.schedule[0]
+  );
   let scheduleMap = [];
   let value = [];
   let option = [];
+
   if (props.data.schedule.length != 0) {
     scheduleMap = props.data.schedule.map((ele) => {
       let k = JSON.parse(JSON.stringify(ele));
@@ -47,11 +52,9 @@ const NominationPanel = (props) => {
       if (ele.training_id == currentEdit.id) value.push(ele.employee_id);
     });
   }
-  option = option.filter((ele)=>{  
-    return ele.name.toLowerCase().indexOf(employeeHint.toLowerCase()) !==
-    -1
-  }
-)
+  option = option.filter((ele) => {
+    return ele.name.toLowerCase().indexOf(employeeHint.toLowerCase()) !== -1;
+  });
   return (
     <DataOptionPanel dataLabel="Training Nomination" childCount={1}>
       {props.data.schedule.length != 0 ? (
@@ -79,6 +82,20 @@ const NominationPanel = (props) => {
             value={currentEdit.id}
             editChange={setCurrentEdit}
           ></SingleOptionInput>
+          <SingleOptionInput
+            label="Previous Date"
+            name="name_id"
+            options={props.data.trainingBySchedules2[currentTraining.id].filter(
+              (ele) => ele.id != currentEdit.id
+            )}
+            editChange={setCurrentSchedule}
+            value={currentSchedule.id}
+            selected={currentSchedule.id}
+          ></SingleOptionInput>
+          <AddRemoveButton
+            options={props.data.nominationtable}
+            currentSchedule={currentSchedule}
+          ></AddRemoveButton>
           <TextInputHint
             label="Employee Name (Hint)"
             setHint={setEmployeeHint}

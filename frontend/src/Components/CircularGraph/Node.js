@@ -3,7 +3,7 @@ import logo from "../../images/logo.jpeg";
 
 export const Node = (props) => {
   let value = props.value;
-  let x, y, x2, y2;
+  let x, y, x2, y2, x3, y3;
   let angle = props.angle;
   if (props.angle != NaN) {
     if (props.angle > 90 && props.angle < 270) {
@@ -15,10 +15,21 @@ export const Node = (props) => {
 
     x2 =
       Math.cos((props.angle * Math.PI) / 180) *
-      (props.positionRadius + props.radius + 10);
+        (props.positionRadius + props.radius + 80) -
+      75;
     y2 =
       Math.sin((props.angle * Math.PI) / 180) *
-      (props.positionRadius + props.radius + 10);
+        (props.positionRadius + props.radius + 80) -
+      10;
+
+    x3 =
+      Math.cos((props.angle * Math.PI) / 180) *
+        (props.positionRadius + props.radius + 80) -
+      75;
+    y3 =
+      Math.sin((props.angle * Math.PI) / 180) *
+        (props.positionRadius + props.radius + 80) -
+      10;
   } else {
     x = 0;
     y = 0;
@@ -31,7 +42,7 @@ export const Node = (props) => {
     props.handleLink[0](props.value.id);
   };
   return (
-    <>
+    <div>
       <div
         className="node"
         onMouseEnter={setActiveLink}
@@ -65,10 +76,9 @@ export const Node = (props) => {
           style={{
             top: y2,
             left: x2,
-            width: props.radius,
+            width: "150px",
             color: props.active ? "#222e3c" : null,
-            transform: `translate(-50%,-50%) rotate(${angle}deg) `,
-            lineHeight: "8px",
+            transform: ` rotate(${angle}deg) `,
           }}
         >
           {value.name}
@@ -79,19 +89,18 @@ export const Node = (props) => {
         <div
           className="node-text"
           style={{
-            top: y2,
-            left: x2,
-            width: props.radius,
+            top: y3,
+            left: x3,
+            width: "150px",
             color: props.active ? "#222e3c" : null,
-            transform: `translate(-50%,-50%) rotate(${angle}deg) `,
+            transform: `rotate(${angle}deg) `,
             zIndex: "0",
-            paddingRight: "60px",
-            lineHeight: "8px",
+            textAlign: "right",
           }}
         >
           {value.name}
         </div>
       ) : null}
-    </>
+    </div>
   );
 };

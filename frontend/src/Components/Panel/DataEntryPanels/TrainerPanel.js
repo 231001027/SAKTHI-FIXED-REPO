@@ -8,6 +8,15 @@ import TextInputHint from "../../form/inputs/TextInputHint";
 const TrainerPanel = (props) => {
   let [trainerHint, setTrainerHint] = useState("");
   let [currentEdit, setCurrentEdit] = useState(props.data.trainer[0]);
+  let [editUpdate, setEditUpdate] = useState(false);
+  if (editUpdate) {
+    let min = 0;
+    let max = props.data.trainer.length;
+    setCurrentEdit(
+      props.data.trainer[Math.floor(Math.random() * (max - min)) + min]
+    );
+    setEditUpdate(false);
+  }
   return (
     <DataOptionPanel dataLabel="Trainer">
       <FormContainer

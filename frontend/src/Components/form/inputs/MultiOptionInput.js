@@ -1,8 +1,14 @@
 const OptionDeselect = (props) => {
   return (
-    <div className="selected-option-list-item">
-      <span className="selected-option-label">{props.data.name}</span>
-      <button className="selected-option-btn" onClick={props.delete}>
+    <div className="selected-option-list-item" style={{ height: "50px" }}>
+      <span className="selected-option-label" style={{ fontSize: "small" }}>
+        {props.data.name}
+      </span>
+      <button
+        className="selected-option-btn"
+        style={{ height: "20px" }}
+        onClick={props.delete}
+      >
         &#x2715;
       </button>
     </div>
@@ -43,7 +49,9 @@ const MultiOptionInput = (props) => {
         >
           <option value={"select"}>select option</option>
           {props.options.map((element) => {
-            {/* console.log(props.data); */}
+            {
+              /* console.log(props.data); */
+            }
             if (
               props.data[props.index].value &&
               props.data[props.index].value.filter((ele) => ele == element.id)

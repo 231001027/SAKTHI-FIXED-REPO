@@ -94,7 +94,7 @@ class DataHandler {
       .get("http://" + window.location.hostname + ":8001")
       .then((response) => {
         this.dataHandler(response.data);
-        // console.log(100);
+        console.log(response.data);
       });
   }
 }
