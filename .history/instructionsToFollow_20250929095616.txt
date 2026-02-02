@@ -1,0 +1,40 @@
+Get files from git
+git pull origin main
+
+To change database
+
+(open cmd)
+psql -Upostgres
+(enter password as "root") 
+\c sakthi_project_db2
+alter table training_trainingtype add column type char(3) default 'int' not null;
+exit
+
+Restarting backend service
+
+(open cmd)
+(navigate to sakthi/backend)
+pm2 list
+(find the process id of name conatining backend)
+pm2 stop <pid>
+pm2 start index.js --name backend
+Get files from git
+git pull origin main
+
+To change database
+
+(open cmd)
+psql -Upostgres
+(enter password as "root") 
+\c sakthi_project_db2
+alter table training_trainingtype add column type char(3) default 'int' not null;
+exit
+
+Restarting backend service
+
+(open cmd)
+(navigate to sakthi/backend)
+pm2 list
+(find the process id of name conatining backend)
+pm2 stop <pid>
+pm2 start index.js --name backend

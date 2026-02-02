@@ -1,0 +1,68 @@
+import { useState } from "react";
+import FormContainer from "../../form/FormContainer";
+import SingleOptionInput from "../../form/inputs/SingleOptionInput";
+import TextInput from "../../form/inputs/TextInput";
+import DataOptionPanel from "./DataOptionPanel";
+
+const DepartmentPanel = (props) => {
+  let [currentEdit, setCurrentEdit] = useState(props.data?.department?.[0] || {});
+  
+  // Add null checks to prevent errors
+  if (!props.data || !props.data.department || props.data.department.length === 0) {
+    return (
+      <div style={{ padding: "20px", textAlign: "center" }}>
+        <p>Loading department data...</p>
+      </div>
+    );
+  }
+  // console.log(props.data.department);
+  return (
+    <DataOptionPanel dataLabel="Department">
+      <FormContainer dataHandler={props.dataHandler} action="addDept" apiPrefix={props.apiPrefix}>
+        <TextInput label="Department Name" name="name"></TextInput>
+        <TextInput label="Department Head" name="head"></TextInput>
+      </FormContainer>
+      <FormContainer
+        dataHandler={props.dataHandler}
+        action="editDept"
+        apiPrefix={props.apiPrefix}
+        additionalData={[{ name: "id", value: currentEdit.id }]}
+      >
+        <SingleOptionInput
+          label="Department"
+          name="dept"
+          options={props.data.department}
+          selected={currentEdit.id}
+          editChange={setCurrentEdit}
+        ></SingleOptionInput>
+        <TextInput
+          label="Department name"
+          value={currentEdit.name}
+          name="name"
+        ></TextInput>
+        <TextInput
+          label="Department Head"
+          value={currentEdit.head}
+          name="head"
+        ></TextInput>
+      </FormContainer>
+      <FormContainer
+        dataHandler={props.dataHandler}
+        action="delDept"
+        apiPrefix={props.apiPrefix}
+        additionalData={[{ name: "id", value: currentEdit.id }]}
+        checkLen={props.data.department.length}
+      >
+        <SingleOptionInput
+          label="Department"
+          name="dept"
+          options={props.data.department}
+          selected={currentEdit.id}
+          editChange={setCurrentEdit}
+        ></SingleOptionInput>
+        <div></div>
+      </FormContainer>
+    </DataOptionPanel>
+  );
+};
+export default DepartmentPanel;

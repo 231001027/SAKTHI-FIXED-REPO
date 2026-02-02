@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import FormContainer from "../../form/FormContainer";
 import SingleOptionInput from "../../form/inputs/SingleOptionInput";
 import TextInput from "../../form/inputs/TextInput";
@@ -7,8 +7,31 @@ import TextInputHint from "../../form/inputs/TextInputHint";
 
 const TrainerPanel = (props) => {
   let [trainerHint, setTrainerHint] = useState("");
-  let [currentEdit, setCurrentEdit] = useState(props.data.trainer[0]);
+  let [currentEdit, setCurrentEdit] = useState(props.data?.trainer?.[0] || {});
   let [editUpdate, setEditUpdate] = useState(false);
+  const [currentDesignation, setCurrentDesignation] = useState(null);
+
+  // Initialize current designation
+  useEffect(() => {
+    if (props.data?.designation && props.data.designation.length > 0) {
+      setCurrentDesignation(props.data.designation[0]);
+    }
+  }, [props.data?.designation]);
+
+  // Add null checks to prevent errors
+  if (!props.data) {
+    return (
+      <div style={{ padding: "20px", textAlign: "center" }}>
+        <p>Loading trainer data...</p>
+      </div>
+    );
+  }
+
+  // Handle designation selection
+  const handleDesignationChange = (selectedDesignation) => {
+    setCurrentDesignation(selectedDesignation);
+  };
+
   if (editUpdate) {
     let min = 0;
     let max = props.data.trainer.length;
@@ -21,7 +44,7 @@ const TrainerPanel = (props) => {
     <DataOptionPanel dataLabel="Trainer">
       <FormContainer
         dataHandler={props.dataHandler}
-        action="addTrainer"
+        action="addTrainer" apiPrefix={props.apiPrefix}
         key={Math.floor(Math.random() * 10000)}
       >
         <TextInput label="Trainer Name" name="name"></TextInput>
@@ -30,16 +53,20 @@ const TrainerPanel = (props) => {
         <SingleOptionInput
           label="Designation"
           name="designation_id"
-          value={props.data.designation[0].id}
-          options={props.data.designation}
+          value={currentDesignation?.id || ''}
+          options={props.data.designation?.map(designation => ({
+            id: designation.id,
+            name: designation.name
+          })) || []}
+          editChange={handleDesignationChange}
         ></SingleOptionInput>
       </FormContainer>
       {props.data.trainer.length != 0 && currentEdit ? (
         <FormContainer
           dataHandler={props.dataHandler}
-          action="editTrainer"
+          action="editTrainer" apiPrefix={props.apiPrefix}
           key={Math.floor(Math.random() * 10000)}
-          additionalData={[{ name: "id", value: currentEdit.id }]}
+          additionalData={currentEdit.id ? [{ name: "id", value: currentEdit.id }] : []}
         >
           <TextInputHint
             label="Trainer Name (Hint)"
@@ -97,9 +124,9 @@ const TrainerPanel = (props) => {
       {props.data.trainer.length != 0 && currentEdit ? (
         <FormContainer
           dataHandler={props.dataHandler}
-          action="delTrainer"
+          action="delTrainer" apiPrefix={props.apiPrefix}
           key={Math.floor(Math.random() * 10000)}
-          additionalData={[{ name: "id", value: currentEdit.id }]}
+          additionalData={currentEdit.id ? [{ name: "id", value: currentEdit.id }] : []}
           checkLen={props.data.trainer.length}
         >
           <TextInputHint

@@ -1,0 +1,35 @@
+===========================================
+EMPLOYEE EXCEL UPLOAD - INSTRUCTIONS
+===========================================
+
+REQUIRED COLUMNS (EXACT NAMES):
+1. emp_id       - Employee ID number
+2. name         - Employee full name
+3. department   - Department name (must match existing)
+4. designation  - Designation name (must match existing)
+
+EXAMPLE FORMAT:
+┌──────────┬───────────────┬─────────────────┬──────────────────┐
+│ emp_id   │ name          │ department      │ designation      │
+├──────────┼───────────────┼─────────────────┼──────────────────┤
+│ EMP001   │ John Doe      │ HR Department   │ Manager          │
+│ EMP002   │ Jane Smith    │ IT Department   │ Developer        │
+│ EMP003   │ Bob Johnson   │ Safety Dept     │ Safety Officer   │
+└──────────┴───────────────┴─────────────────┴──────────────────┘
+
+IMPORTANT NOTES:
+- Department and Designation names must EXACTLY match what's in your system
+- Names are case-insensitive (e.g., "hr department" = "HR Department")
+- Extra spaces are trimmed automatically
+- Empty rows are skipped
+- Rows with missing emp_id or name are skipped
+- If a department/designation is not found, you'll get a detailed error message
+
+TIPS:
+1. First, check your existing departments and designations in the web app
+2. Copy the exact names to your Excel file
+3. Save as .xlsx or .xls format
+4. Choose the file and click "Upload Excel"
+5. Check the status message for any errors
+
+==========================================

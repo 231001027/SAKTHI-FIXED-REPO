@@ -17,6 +17,9 @@ const OptionDeselect = (props) => {
 
 const MultiOptionInput = (props) => {
   const handleChange = (e) => {
+    // Prevent default form submission behavior
+    e.preventDefault();
+    
     if (e.target.value == "select") return;
     let datae = JSON.parse(JSON.stringify(props.data));
     let data = datae[props.index];

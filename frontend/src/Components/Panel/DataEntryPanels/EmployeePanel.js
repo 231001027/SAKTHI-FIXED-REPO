@@ -1,47 +1,161 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import FormContainer from "../../form/FormContainer";
 import SingleOptionInput from "../../form/inputs/SingleOptionInput";
 import TextInput from "../../form/inputs/TextInput";
 import DataOptionPanel from "./DataOptionPanel";
 import TextInputHint from "../../form/inputs/TextInputHint";
 import FileInput from "../../form/inputs/FileInput";
+import axios from "axios";
+import { API_BASE_URL } from "../../../config";
 
 const EmployeePanel = (props) => {
   let [employeeHint, setEmployeeHint] = useState("");
-  let [currentEdit, setCurrentEdit] = useState(props.data.employees[0]);
+  let [currentEdit, setCurrentEdit] = useState(props.data?.employees?.[0] || {});
+  const [currentDepartment, setCurrentDepartment] = useState(null);
+  const [currentDesignation, setCurrentDesignation] = useState(null);
+  const [selectedSystemType, setSelectedSystemType] = useState('EOHS');
+  const [filteredDepartments, setFilteredDepartments] = useState([]);
+  const [otherSystemDepartments, setOtherSystemDepartments] = useState([]);
+  const [isLoadingOtherSystem, setIsLoadingOtherSystem] = useState(false);
+
+  // Filter departments based on system type
+  useEffect(() => {
+    if (props.data.department && props.data.department.length > 0) {
+      // Determine current system from apiPrefix
+      const currentSystem = props.apiPrefix === '/iatf' ? 'IATF' : 'EOHS';
+      
+      // Filter departments based on selected system type
+      let filtered = props.data.department;
+      
+      // If user selects a different system type than current, use all departments
+      if (selectedSystemType !== currentSystem) {
+        filtered = otherSystemDepartments.length > 0 ? otherSystemDepartments : props.data.department;
+      }
+      
+      setFilteredDepartments(filtered);
+      if (filtered.length > 0) {
+        setCurrentDepartment(filtered[0]);
+      }
+    }
+  }, [props.data.department, selectedSystemType, props.apiPrefix, otherSystemDepartments]);
+
+  // Fetch all departments when system type changes
+  useEffect(() => {
+    const currentSystem = props.apiPrefix === '/iatf' ? 'IATF' : 'EOHS';
+    if (selectedSystemType !== currentSystem) {
+      fetchAllDepartments();
+    }
+  }, [selectedSystemType, props.apiPrefix]);
+
+  // Initialize current designation
+  useEffect(() => {
+    if (props.data.designation && props.data.designation.length > 0) {
+      setCurrentDesignation(props.data.designation[0]);
+    }
+  }, [props.data.designation]);
+
+  // Handle department selection
+  const handleDepartmentChange = (selectedDepartment) => {
+    setCurrentDepartment(selectedDepartment);
+  };
+
+  // Handle designation selection
+  const handleDesignationChange = (selectedDesignation) => {
+    setCurrentDesignation(selectedDesignation);
+  };
+
+  // Fetch all departments from main API and filter by system type
+  const fetchAllDepartments = async () => {
+    console.log(`EmployeePanel - Fetching all departments from main API`);
+    setIsLoadingOtherSystem(true);
+    try {
+      const url = `${API_BASE_URL}/`;
+      console.log(`EmployeePanel - Fetching from URL: ${url}`);
+      const response = await axios.get(url);
+      console.log(`EmployeePanel - Received all departments:`, response.data.department);
+      
+      // For now, we'll use all departments since we don't have system_type in department data
+      // In a real implementation, you would filter based on department.system_type
+      setOtherSystemDepartments(response.data.department || []);
+    } catch (error) {
+      console.error(`Error fetching all departments:`, error);
+      setOtherSystemDepartments([]);
+    } finally {
+      setIsLoadingOtherSystem(false);
+    }
+  };
+  
+  // Add null checks to prevent errors
+  if (!props.data) {
+    return (
+      <div style={{ padding: "20px", textAlign: "center" }}>
+        <p>Loading employee data...</p>
+      </div>
+    );
+  }
   return (
     <DataOptionPanel dataLabel="Employee">
       <FormContainer
         dataHandler={props.dataHandler}
-        action="addEmployee"
+        action="addEmployee" apiPrefix={props.apiPrefix}
         key={Math.floor(Math.random() * 10000)}
       >
         <TextInput label="Employee ID" name="emp_id"></TextInput>
         <TextInput label="Employee Name" name="name"></TextInput>
         <SingleOptionInput
-          label="Department"
-          name="department_id"
-          value={props.data.department[0].id}
-          options={props.data.department}
+          label="System Type"
+          name="system_type"
+          value={selectedSystemType}
+          options={[
+            { name: "EOHS", value: "EOHS", id: "EOHS" },
+            { name: "IATF", value: "IATF", id: "IATF" },
+          ]}
+          editChange={(selectedOption) => {
+            console.log("EmployeePanel - System Type changed to:", selectedOption);
+            setSelectedSystemType(selectedOption.id);
+          }}
         ></SingleOptionInput>
+        <SingleOptionInput
+          label={`Department ${isLoadingOtherSystem ? '(Loading...)' : ''}`}
+          name="department_id"
+          value={currentDepartment?.id || ''}
+          options={filteredDepartments?.map(department => ({
+            id: department.id,
+            name: department.name
+          })) || []}
+          editChange={handleDepartmentChange}
+        ></SingleOptionInput>
+        {isLoadingOtherSystem && (
+          <div style={{ fontSize: "12px", color: "#666", marginTop: "5px" }}>
+            Loading {selectedSystemType} departments...
+          </div>
+        )}
+        <div style={{ fontSize: "10px", color: "#666", marginTop: "5px" }}>
+          Debug: Current System = {props.apiPrefix === '/iatf' ? 'IATF' : 'EOHS'} | Selected System = {selectedSystemType} | Filtered Departments = {filteredDepartments.length} | All Departments = {otherSystemDepartments.length}
+        </div>
         <SingleOptionInput
           label="Designation"
           name="designation_id"
-          value={props.data.designation[0].id}
-          options={props.data.designation}
+          value={currentDesignation?.id || ''}
+          options={props.data.designation?.map(designation => ({
+            id: designation.id,
+            name: designation.name
+          })) || []}
+          editChange={handleDesignationChange}
         ></SingleOptionInput>
         <FileInput
           department={props.data.department}
           designation={props.data.designation}
           dataHandler={props.dataHandler}
+          apiPrefix={props.apiPrefix || ''}
         ></FileInput>
       </FormContainer>
       {props.data.employees.length != 0 && currentEdit ? (
         <FormContainer
           dataHandler={props.dataHandler}
-          action="editEmployee"
+          action="editEmployee" apiPrefix={props.apiPrefix}
           key={Math.floor(Math.random() * 10000)}
-          additionalData={[{ name: "id", value: currentEdit.id }]}
+          additionalData={currentEdit.id ? [{ name: "id", value: currentEdit.id }] : []}
         >
           <TextInputHint
             label="Trainer Name (Hint)"
@@ -101,9 +215,9 @@ const EmployeePanel = (props) => {
       {props.data.employees.length != 0 && currentEdit ? (
         <FormContainer
           dataHandler={props.dataHandler}
-          action="delEmployee"
+          action="delEmployee" apiPrefix={props.apiPrefix}
           key={Math.floor(Math.random() * 10000)}
-          additionalData={[{ name: "id", value: currentEdit.id }]}
+          additionalData={currentEdit.id ? [{ name: "id", value: currentEdit.id }] : []}
         >
           <TextInputHint
             label="Trainer Name (Hint)"

@@ -1,5 +1,5 @@
 import React from "react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import "../Styles/Addon.css";
 import "../Styles/table.css";
 import FilterPop from "../Components/FilterPop";
@@ -8,6 +8,8 @@ import PopForAddon from "../Components/PopForAddon";
 import DeptPop from "../Components/DeptPop";
 import * as XLSX from "xlsx";
 import DeptBox from "../Components/Panel/DeptBox";
+import axios from "axios";
+import { API_BASE_URL } from "../config";
 
 import styled from "styled-components";
 import {
@@ -48,7 +50,21 @@ const Additional_Filter = (props) => {
   const [showDepartment, setShowDepartment] = useState(null);
   const [currentTraining, setCurrentTraining] = useState(null);
   const [currentDept, setCurrentDept] = useState(null);
-  const [currentEmp, setCurrentEmp] = useState(props.data.department[0].id);
+  const [currentEmp, setCurrentEmp] = useState(props.data?.department?.[0]?.id || null);
+  
+  // New state for cascading dropdowns
+  const [selectedSystem, setSelectedSystem] = useState(null);
+  const [selectedTraining, setSelectedTraining] = useState(null);
+  const [systemTrainings, setSystemTrainings] = useState([]);
+  
+  // State for storing data from both systems
+  const [iatfData, setIatfData] = useState(null);
+  const [eohsData, setEohsData] = useState(null);
+  const [isLoadingData, setIsLoadingData] = useState(false);
+  
+  // State for More Filters modal
+  const [showAttendanceModal, setShowAttendanceModal] = useState(false);
+  const [attendanceData, setAttendanceData] = useState([]);
 
   const [show, setShow] = useState(false);
   const [nullattend, setNullattend] = useState(false);
@@ -64,51 +80,254 @@ const Additional_Filter = (props) => {
   const closePopup = () => {
     setIsPopupOpen(false);
   };
-  if (!props.data) return <></>;
+
+  // Helper function to get the correct data source
+  const getDataSource = () => {
+    // For now, always use the original data to make it work
+    // We'll filter the trainings based on system type instead
+    return props.data;
+  };
+
+  // Helper function to normalize data structure between systems
+  const normalizeDataSource = (data) => {
+    if (!data) return props.data;
+    
+    // If it's already the original system, return as is
+    if (data === props.data) return data;
+    
+    console.log("Raw data from API:", data);
+    
+    // Build missing relationships for IATF/EOHS systems
+    const buildRelationships = (rawData) => {
+      const relationships = {
+        trainingDeptAttendence: {},
+        revlinks: {},
+        employeebyTraining: {},
+        deptSpecificAttendence: {},
+        departmentCount2: {},
+        trainingBySchedules: {},
+        links: {},
+        linkWemp: {},
+        DbarGF: {}
+      };
+      
+      // Build training-department relationships from schedule data
+      if (rawData.schedule && rawData.training) {
+        rawData.schedule.forEach(schedule => {
+          const trainingId = schedule.name_id;
+          const deptId = schedule.department_id;
+          
+          if (!relationships.trainingDeptAttendence[trainingId]) {
+            relationships.trainingDeptAttendence[trainingId] = [];
+          }
+          
+          if (!relationships.revlinks[deptId]) {
+            relationships.revlinks[deptId] = [];
+          }
+          
+          // Add department to training
+          if (!relationships.trainingDeptAttendence[trainingId].find(d => d.dpt === deptId)) {
+            relationships.trainingDeptAttendence[trainingId].push({ dpt: deptId, emp: [] });
+          }
+          
+          // Add training to department
+          if (!relationships.revlinks[deptId].includes(trainingId)) {
+            relationships.revlinks[deptId].push(trainingId);
+          }
+        });
+      }
+      
+      // Build employee relationships
+      if (rawData.employee && rawData.schedule) {
+        rawData.employee.forEach(emp => {
+          const deptId = emp.department_id;
+          if (!relationships.deptSpecificAttendence[deptId]) {
+            relationships.deptSpecificAttendence[deptId] = [];
+          }
+          
+          // Add employee to department
+          relationships.deptSpecificAttendence[deptId].push({
+            emp_id: emp.id,
+            emp_name: emp.name,
+            attendence_details: []
+          });
+        });
+      }
+      
+      console.log("Built relationships:", relationships);
+      return relationships;
+    };
+    
+    const relationships = buildRelationships(data);
+    
+    // For IATF/EOHS systems, merge with built relationships
+    const normalizedData = {
+      ...data,
+      ...relationships
+    };
+    
+    console.log("Normalized data source:", normalizedData);
+    return normalizedData;
+  };
+
+  // Function to fetch data from both systems
+  const fetchSystemData = async (system) => {
+    setIsLoadingData(true);
+    try {
+      if (system === "IATF") {
+        if (!iatfData) {
+          const response = await axios.get(`${API_BASE_URL}/iatf`);
+          console.log("IATF API Response:", response.data);
+          console.log("IATF trainingDeptAttendence:", response.data.trainingDeptAttendence);
+          console.log("IATF revlinks:", response.data.revlinks);
+          setIatfData(response.data);
+          return response.data.training || [];
+        }
+        return iatfData.training || [];
+      } else if (system === "EOHS") {
+        if (!eohsData) {
+          const response = await axios.get(`${API_BASE_URL}/eohs`);
+          console.log("EOHS API Response:", response.data);
+          console.log("EOHS trainingDeptAttendence:", response.data.trainingDeptAttendence);
+          console.log("EOHS revlinks:", response.data.revlinks);
+          setEohsData(response.data);
+          return response.data.training || [];
+        }
+        return eohsData.training || [];
+      }
+    } catch (error) {
+      console.error(`Error fetching ${system} data:`, error);
+      return [];
+    } finally {
+      setIsLoadingData(false);
+    }
+  };
+
+  // Handler for system selection (IATF/EOHS)
+  const handleSystemSelection = (system) => {
+    setSelectedSystem(system);
+    setSelectedTraining(null);
+    setCurrentTraining(null);
+    setCurrentTable([]);
+    setColumnHeaders([]);
+    
+    console.log("Filtering trainings for system:", system);
+    
+    // Filter trainings from the existing data based on system type
+    let filteredTrainings = [];
+    
+    if (system === "IATF") {
+      filteredTrainings = props.data.training?.filter(training => 
+        training.system_type === "IATF" || training.type === "iatf" || training.system_type === "iatf"
+      ) || [];
+    } else if (system === "EOHS") {
+      filteredTrainings = props.data.training?.filter(training => 
+        training.system_type === "EOHS" || training.type === "eoh" || training.system_type === "eohs"
+      ) || [];
+    }
+    
+    console.log("Filtered trainings for", system, ":", filteredTrainings);
+    setSystemTrainings(filteredTrainings);
+  };
+
+  // Handler for training selection within the system
+  const handleTrainingSelection = (training) => {
+    setSelectedTraining(training);
+    setCurrentTraining(training.id);
+    
+    // Use the original data source
+    const dataSource = props.data;
+    
+    // Set attendance data for the modal
+    const attendanceDetails = dataSource.trainingBySchedules?.[training.id] || [];
+    setAttendanceData(attendanceDetails);
+    
+    setCurrentTable(attendanceDetails);
+    if (!attendanceDetails || attendanceDetails.length == 0) {
+      setColumnHeaders(["No Data Available"]);
+    } else {
+      setColumnHeaders(
+        Object.keys(attendanceDetails[0])
+      );
+    }
+    
+    console.log("Training selected:", training);
+    console.log("Current training ID:", training.id);
+    console.log("Selected system:", selectedSystem);
+    console.log("Data source:", dataSource);
+  };
+  if (!props.data || !props.data.department || !props.data.training) {
+    return <div>Loading data...</div>;
+  }
 
   let clone = (data) => {
     return JSON.parse(JSON.stringify(data));
   };
 
+  const dataSource = getDataSource();
   let trainingFiltered;
+  
+  // Filter trainings based on system type and internal/external type
   if (props.type) {
-    trainingFiltered = props.data.training.filter(
+    // Filter by internal/external type
+    trainingFiltered = dataSource.training?.filter(
       (ele) => ele.type == props.type
-    );
+    ) || [];
   } else {
-    trainingFiltered = props.data.training;
+    // Show all trainings
+    trainingFiltered = dataSource.training || [];
   }
+  
+  // If a system is selected, filter trainings by system type
+  if (selectedSystem === "IATF") {
+    trainingFiltered = trainingFiltered.filter(training => 
+      training.system_type === "IATF" || training.type === "iatf" || training.system_type === "iatf"
+    );
+  } else if (selectedSystem === "EOHS") {
+    trainingFiltered = trainingFiltered.filter(training => 
+      training.system_type === "EOHS" || training.type === "eoh" || training.system_type === "eohs"
+    );
+  }
+  
+  console.log("Data source:", dataSource);
+  console.log("Training filtered:", trainingFiltered);
+  console.log("Selected system:", selectedSystem);
   console.log(trainingFiltered);
 
   const openTraining = (training_id) => {
     setCurrentDept(null);
     setCurrentEmp(null);
     setCurrentTraining(training_id);
-    setCurrentTable(props.data.trainingBySchedules[training_id]);
-    if (props.data.trainingBySchedules[training_id].length == 0) {
+    
+    const dataSource = getDataSource();
+    const trainingData = dataSource.trainingBySchedules?.[training_id] || [];
+    setCurrentTable(trainingData);
+    
+    if (trainingData.length == 0) {
       setColumnHeaders(["No Data Available"]);
-    } else
-      setColumnHeaders(
-        Object.keys(props.data.trainingBySchedules[training_id][0])
-      );
+    } else {
+      setColumnHeaders(Object.keys(trainingData[0]));
+    }
   };
   const openDepartment = (dept_id) => {
-    let data;
     setCurrentTraining(null);
     setCurrentEmp(null);
     setCurrentDept(dept_id);
-    if (props.data.employeebyDept[dept_id] == null) data = [];
-    else data = props.data.employeebyDept[dept_id];
+    
+    const dataSource = getDataSource();
+    const data = dataSource.employeebyDept?.[dept_id] || [];
     setCurrentTable(data);
 
     if (data.length == 0) {
       setColumnHeaders(["No Data Available"]);
-    } else setColumnHeaders(Object.keys(data[0]));
+    } else {
+      setColumnHeaders(Object.keys(data[0]));
+    }
   };
 
   const openEmployee = (employee_id) => {
     setCurrentDept(null);
-    setCurrentEmp(props.data.department[0].id);
+    setCurrentEmp(dataSource.department?.[0]?.id || null);
     setCurrentTraining(null);
   };
 
@@ -123,7 +342,7 @@ const Additional_Filter = (props) => {
   });
 
   let empData = [];
-  props.data.employees.map((element) => {
+  dataSource.employees?.map((element) => {
     let cl = clone(element);
     delete cl["created_at"];
     delete cl["updated_at"];
@@ -141,8 +360,8 @@ const Additional_Filter = (props) => {
 
   let dataNormal = () => {
     let out = [];
-    props.data.deptSpecificAttendence[currentEmp].map((empl) => {
-      if (empl.emp_id.toLowerCase().includes(emplFil) || emplFil == "") {
+    dataSource.deptSpecificAttendence?.[currentEmp]?.map((empl) => {
+      if ((empl.emp_id && empl.emp_id.toLowerCase().includes(emplFil)) || emplFil == "") {
         let dt = {};
         dt["emp_name"] = empl.emp_name;
         dt["emp_id"] = empl.emp_id;
@@ -155,7 +374,7 @@ const Additional_Filter = (props) => {
             return;
           s +=
             props.dataHandler.getDataById(trainingFiltered, atde.training)
-              .name +
+              ?.name || "Unknown" +
             ":" +
             atde.attended_days +
             ";";
@@ -170,7 +389,7 @@ const Additional_Filter = (props) => {
   let dataNoAttend = () => {
     let out = [];
 
-    props.data.deptSpecificAttendence[currentEmp].map((empl) => {
+    dataSource.deptSpecificAttendence?.[currentEmp]?.map((empl) => {
       let hasNull = false;
       empl.attendence_details.map((atde) => {
         if (atde.attended_days == 0) hasNull = true;
@@ -186,7 +405,7 @@ const Additional_Filter = (props) => {
         )
           return;
         s +=
-          props.dataHandler.getDataById(trainingFiltered, atde.training).name +
+          (props.dataHandler.getDataById(trainingFiltered, atde.training)?.name || "Unknown") +
           ";";
       });
       dt["attendence"] = s;
@@ -208,33 +427,111 @@ const Additional_Filter = (props) => {
       <div className="maincont">
         <div className="leftcon">
           <ul className="ul" style={{ padding: "0.5rem" }}>
+            {/* Refresh Button */}
+            <li className="li" style={{ width: "100%", marginBottom: "10px" }}>
+              <button
+                onClick={() => {
+                  if (props.onRefresh) {
+                    console.log("Refreshing data...");
+                    props.onRefresh();
+                  }
+                }}
+                style={{
+                  width: "100%",
+                  padding: "12px",
+                  backgroundColor: "#28a745",
+                  color: "white",
+                  border: "none",
+                  borderRadius: "5px",
+                  cursor: "pointer",
+                  fontSize: "14px",
+                  fontWeight: "bold",
+                  transition: "background-color 0.3s"
+                }}
+                onMouseOver={(e) => e.currentTarget.style.backgroundColor = "#218838"}
+                onMouseOut={(e) => e.currentTarget.style.backgroundColor = "#28a745"}
+              >
+                🔄 Refresh Data
+              </button>
+            </li>
             <li className="li" style={{ width: "100%" }} id="li1">
               <MDBDropdown
                 className="custom-dropdown"
                 dropright
                 group
-                bsStyle="default"
                 style={{ width: "100%" }}
               >
-                <MDBDropdownToggle
-                  bsStyle="default"
-                  style={{
-                    backgroundColor:
-                      currentTraining == null ? "#223343" : "#1560BD",
-                    width: "100%",
-                  }}
-                >
-                  Training
-                </MDBDropdownToggle>
+        <MDBDropdownToggle
+          style={{
+            backgroundColor:
+              selectedSystem == null ? "#223343" : "#1560BD",
+            width: "100%",
+          }}
+        >
+          {selectedSystem ? `Training (${selectedSystem})` : "Training"}
+        </MDBDropdownToggle>
                 <MDBDropdownMenu
-                  bsStyle="default"
-                  style={{ width: "100%", color: "white" }}
+                  style={{ width: "100%", color: "white", backgroundColor: "#6C757D" }}
                 >
-                  <FilterPop
-                    selected={openTraining}
-                    heading={"Training"}
-                    data={trainingFiltered}
-                  ></FilterPop>
+                  {!selectedSystem ? (
+                    // First level: System selection (IATF/EOHS)
+                    <div style={{ padding: "10px" }}>
+                      <div style={{ marginBottom: "10px", fontWeight: "bold" }}>
+                        Select System:
+                      </div>
+                      <MDBDropdownItem
+                        onClick={() => handleSystemSelection("IATF")}
+                        style={{ color: "white", padding: "8px 15px", backgroundColor: "#6C757D" }}
+                      >
+                        IATF
+                      </MDBDropdownItem>
+                      <MDBDropdownItem
+                        onClick={() => handleSystemSelection("EOHS")}
+                        style={{ color: "white", padding: "8px 15px", backgroundColor: "#6C757D" }}
+                      >
+                        EOHS
+                      </MDBDropdownItem>
+                    </div>
+                  ) : (
+                    // Second level: Training selection within the system
+                    <div style={{ padding: "10px" }}>
+                      <div style={{ marginBottom: "10px", fontWeight: "bold" }}>
+                        {selectedSystem} Trainings:
+                      </div>
+         {isLoadingData ? (
+           <div style={{ color: "white", padding: "8px 15px", backgroundColor: "#6C757D" }}>
+             Loading {selectedSystem} trainings...
+           </div>
+         ) : systemTrainings.length > 0 ? (
+           systemTrainings.map((training) => (
+             <MDBDropdownItem
+               key={training.id}
+               onClick={() => handleTrainingSelection(training)}
+               style={{ color: "white", padding: "8px 15px", backgroundColor: "#6C757D" }}
+             >
+               {training.name}
+             </MDBDropdownItem>
+           ))
+         ) : (
+           <div style={{ color: "white", padding: "8px 15px", backgroundColor: "#6C757D" }}>
+             No trainings found for {selectedSystem}
+           </div>
+         )}
+                      <MDBDropdownItem
+                        onClick={() => {
+                          setSelectedSystem(null);
+                          setSelectedTraining(null);
+                          setSystemTrainings([]);
+                          setCurrentTraining(null);
+                          setCurrentTable([]);
+                          setColumnHeaders([]);
+                        }}
+                        style={{ color: "#ff6b6b", padding: "8px 15px", borderTop: "1px solid #444", backgroundColor: "#6C757D" }}
+                      >
+                        ← Back to System Selection
+                      </MDBDropdownItem>
+                    </div>
+                  )}
                 </MDBDropdownMenu>
               </MDBDropdown>
             </li>
@@ -243,11 +540,9 @@ const Additional_Filter = (props) => {
               <MDBDropdown
                 dropright
                 group
-                bsStyle="default"
                 style={{ width: "100%" }}
               >
                 <MDBDropdownToggle
-                  bsStyle="default"
                   style={{
                     backgroundColor:
                       currentDept == null ? "#223343" : "#1560BD",
@@ -257,13 +552,12 @@ const Additional_Filter = (props) => {
                   Departments
                 </MDBDropdownToggle>
                 <MDBDropdownMenu
-                  bsStyle="default"
                   style={{ width: "100%", color: "white" }}
                 >
                   <FilterPop
                     selected={openDepartment}
                     heading={"Department"}
-                    data={props.data.department}
+                    data={dataSource.department || []}
                   ></FilterPop>
                 </MDBDropdownMenu>
               </MDBDropdown>
@@ -273,11 +567,9 @@ const Additional_Filter = (props) => {
               <MDBDropdown
                 dropright
                 group
-                bsStyle="default"
                 style={{ width: "100%" }}
               >
                 <MDBDropdownToggle
-                  bsStyle="default"
                   style={{
                     backgroundColor: currentEmp == null ? "#223343" : "#1560BD",
                     width: "100%",
@@ -286,7 +578,6 @@ const Additional_Filter = (props) => {
                   Employee
                 </MDBDropdownToggle>
                 <MDBDropdownMenu
-                  bsStyle="default"
                   style={{ width: "100%", color: "white" }}
                 >
                   <FilterPop
@@ -304,18 +595,30 @@ const Additional_Filter = (props) => {
             {currentDept && (
               <h1 style={{ marginLeft: "2%", marginTop: "2%" }}>
                 {
-                  props.data.department.filter(
+                  dataSource.department?.filter(
                     (ele) => ele.id == currentDept
-                  )[0].name
+                  )[0]?.name || "Unknown Department"
                 }
               </h1>
             )}
             {currentTraining && (
               <h1 style={{ marginLeft: "2%", marginTop: "2%" }}>
                 {
-                  props.data.training.filter(
-                    (ele) => ele.id == currentTraining
-                  )[0].name
+                  (() => {
+                    // Get the correct data source based on selected system
+                    let dataSource = props.data;
+                    if (selectedSystem === "IATF" && iatfData) {
+                      dataSource = iatfData;
+                    } else if (selectedSystem === "EOHS" && eohsData) {
+                      dataSource = eohsData;
+                    }
+                    
+                    const training = dataSource.training?.filter(
+                      (ele) => ele.id == currentTraining
+                    )[0];
+                    
+                    return training?.name || selectedTraining?.name || "Unknown Training";
+                  })()
                 }
               </h1>
             )}
@@ -368,7 +671,7 @@ const Additional_Filter = (props) => {
                                             props.dataHandler.getDataById(
                                               trainingFiltered,
                                               train
-                                            ).name}
+                                            )?.name || "Unknown"}
                                         </div>
                                       )
                                     )}
@@ -407,8 +710,13 @@ const Additional_Filter = (props) => {
               <div>
                 <h2 style={{ paddingLeft: "1rem" }}>&nbsp;Departments :</h2>
                 <ul style={{ paddingLeft: 0 }}>
-                  {props.data.trainingDeptAttendence[currentTraining] ==
-                  null ? (
+                  {(() => {
+                    console.log("Current training ID:", currentTraining);
+                    console.log("Data source:", dataSource);
+                    console.log("TrainingDeptAttendence:", dataSource.trainingDeptAttendence);
+                    console.log("TrainingDeptAttendence for current training:", dataSource.trainingDeptAttendence?.[currentTraining]);
+                    return dataSource.trainingDeptAttendence?.[currentTraining] == null;
+                  })() ? (
                     <>
                       <div style={{ paddingLeft: "1.75rem" }}>
                         No Departments trained
@@ -418,7 +726,7 @@ const Additional_Filter = (props) => {
                     <div className="boxnew">
                       <DeptBox
                         disdata={
-                          props.data.trainingDeptAttendence[currentTraining]
+                          dataSource.trainingDeptAttendence?.[currentTraining]
                         }
                         showDepartment={setShowDepartment}
                         setDeptPop={setDeptPop}
@@ -433,7 +741,7 @@ const Additional_Filter = (props) => {
             {/* {console.log(props.data.employees)} */}
             {currentDept && (
               <span className="countval">
-                No of employee : {props.data.departmentCount2[currentDept]}
+                No of employee : {dataSource.departmentCount2?.[currentDept] || 0}
                 {/* <br></br> */}
               </span>
             )}
@@ -442,18 +750,18 @@ const Additional_Filter = (props) => {
                 <br></br>
                 <h2 style={{ paddingLeft: "1rem" }}>&nbsp;Trainings :</h2>
                 <ul className="deptna">
-                  {props.data.revlinks[currentDept] == null ? (
+                  {dataSource.revlinks?.[currentDept] == null ? (
                     <>No Trainings done</>
                   ) : (
-                    props.data.revlinks[currentDept].map((dept) => {
+                    dataSource.revlinks?.[currentDept]?.map((dept) => {
                       let ct = 0;
                       if (
                         trainingFiltered.filter((ele) => ele.id == dept)
                           .length == 0
                       )
                         return;
-                      if (props.data.employeebyTraining[dept] != null)
-                        ct = props.data.employeebyTraining[dept].length;
+                      if (dataSource.employeebyTraining?.[dept] != null)
+                        ct = dataSource.employeebyTraining[dept].length;
                       colorcount += 1;
                       return (
                         <li
@@ -466,9 +774,9 @@ const Additional_Filter = (props) => {
                             <h6>
                               {" "}
                               {
-                                props.data.training.filter(
+                                dataSource.training?.filter(
                                   (dt) => dt.id == dept
-                                )[0].name
+                                )[0]?.name || "Unknown Training"
                               }
                             </h6>
                           </div>
@@ -495,7 +803,7 @@ const Additional_Filter = (props) => {
               <div style={{ paddingLeft: "2rem" }}>
                 <h2>&nbsp;Employee Filter :</h2>
                 <br></br>
-                <label style={{ color: "black" }} for="dept">
+                <label style={{ color: "black" }} htmlFor="dept">
                   &nbsp;&nbsp;Department :&nbsp;&nbsp;
                 </label>
                 <select
@@ -504,8 +812,8 @@ const Additional_Filter = (props) => {
                     setCurrentEmp(e.target.value);
                   }}
                 >
-                  {props.data.department.map((dept) => {
-                    return <option value={dept.id}>{dept.name}</option>;
+                  {dataSource.department?.map((dept) => {
+                    return <option key={dept.id} value={dept.id}>{dept.name}</option>;
                   })}
                 </select>
                 <br></br>
@@ -579,9 +887,9 @@ const Additional_Filter = (props) => {
                       </tr>
                     </thead>
                     <tbody>
-                      {props.data.deptSpecificAttendence[currentEmp].map(
+                      {dataSource.deptSpecificAttendence?.[currentEmp]?.map(
                         (empl) => {
-                          return empl.emp_id.toLowerCase().includes(emplFil) ||
+                          return (empl.emp_id && empl.emp_id.toLowerCase().includes(emplFil)) ||
                             emplFil == "" ? (
                             <tr>
                               <td id="bc" style={{ color: "black" }}>
@@ -608,9 +916,9 @@ const Additional_Filter = (props) => {
                                       <div>
                                         {
                                           props.dataHandler.getDataById(
-                                            props.data.training,
+                                            dataSource.training,
                                             atde.training
-                                          ).name
+                                          )?.name || "Unknown"
                                         }
                                       </div>
 
@@ -684,7 +992,7 @@ const Additional_Filter = (props) => {
                                 Attendence Details
                               </th>
                             </tr>
-                            {props.data.deptSpecificAttendence[currentEmp].map(
+                            {dataSource.deptSpecificAttendence?.[currentEmp]?.map(
                               (empl) => {
                                 let hasNull = false;
 
@@ -713,9 +1021,9 @@ const Additional_Filter = (props) => {
                                               <div>
                                                 {
                                                   props.dataHandler.getDataById(
-                                                    props.data.training,
+                                                    dataSource.training,
                                                     atde.training
-                                                  ).name
+                                                  )?.name || "Unknown"
                                                 }
                                               </div>
                                             );
@@ -727,6 +1035,24 @@ const Additional_Filter = (props) => {
                               }
                             )}
                           </table>
+                          
+                          {/* More Filters Button */}
+                          <div style={{ marginTop: '20px', textAlign: 'left' }}>
+                            <button
+                              onClick={() => setShowAttendanceModal(true)}
+                              style={{
+                                backgroundColor: '#6C757D',
+                                color: 'white',
+                                border: 'none',
+                                padding: '10px 20px',
+                                borderRadius: '4px',
+                                cursor: 'pointer',
+                                fontSize: '14px'
+                              }}
+                            >
+                              More Filters
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -771,6 +1097,104 @@ const Additional_Filter = (props) => {
         >
           &#10006;
         </button>
+      )}
+
+      {/* More Filters Modal */}
+      {showAttendanceModal && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          width: '100%',
+          height: '100%',
+          backgroundColor: 'rgba(0, 0, 0, 0.5)',
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'center',
+          zIndex: 1000
+        }}>
+          <div style={{
+            backgroundColor: 'white',
+            borderRadius: '8px',
+            padding: '20px',
+            maxWidth: '600px',
+            width: '90%',
+            maxHeight: '80%',
+            overflow: 'auto',
+            boxShadow: '0 4px 6px rgba(0, 0, 0, 0.1)'
+          }}>
+            <div style={{
+              backgroundColor: '#1560BD',
+              color: 'white',
+              padding: '15px',
+              margin: '-20px -20px 20px -20px',
+              borderRadius: '8px 8px 0 0',
+              fontSize: '18px',
+              fontWeight: 'bold'
+            }}>
+              Attendance Details:
+            </div>
+            
+            {attendanceData.length > 0 ? (
+              <div>
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <thead>
+                    <tr style={{ backgroundColor: '#1560BD', color: 'white' }}>
+                      <th style={{ padding: '10px', textAlign: 'left', border: '1px solid #ddd' }}>Emp ID</th>
+                      <th style={{ padding: '10px', textAlign: 'left', border: '1px solid #ddd' }}>Employee Name</th>
+                      <th style={{ padding: '10px', textAlign: 'left', border: '1px solid #ddd' }}>Days</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {attendanceData.map((emp, index) => (
+                      <tr key={emp.id || index} style={{ backgroundColor: index % 2 === 0 ? '#f9f9f9' : 'white' }}>
+                        <td style={{ padding: '10px', border: '1px solid #ddd' }}>{emp.id || emp.employee_id}</td>
+                        <td style={{ padding: '10px', border: '1px solid #ddd' }}>{emp.name || emp.employee_name}</td>
+                        <td style={{ padding: '10px', border: '1px solid #ddd' }}>{emp.attendedDays || emp.days || 0}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div style={{ textAlign: 'center', padding: '20px', color: '#666' }}>
+                No attendance data available
+              </div>
+            )}
+            
+            <div style={{ marginTop: '20px', display: 'flex', justifyContent: 'space-between' }}>
+              <button
+                onClick={() => setShowAttendanceModal(false)}
+                style={{
+                  backgroundColor: '#6C757D',
+                  color: 'white',
+                  border: 'none',
+                  padding: '10px 20px',
+                  borderRadius: '4px',
+                  cursor: 'pointer'
+                }}
+              >
+                Close
+              </button>
+              <button
+                onClick={() => {
+                  // Add more filter functionality here
+                  console.log('More filters clicked');
+                }}
+                style={{
+                  backgroundColor: '#6C757D',
+                  color: 'white',
+                  border: 'none',
+                  padding: '10px 20px',
+                  borderRadius: '4px',
+                  cursor: 'pointer'
+                }}
+              >
+                More Filters
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </>
   );

@@ -1,0 +1,150 @@
+import { useState, useEffect } from "react";
+import FormContainer from "../../form/FormContainer";
+import MultiOptionInput from "../../form/inputs/MultiOptionInput";
+import SingleOptionInput from "../../form/inputs/SingleOptionInput";
+import TextInput from "../../form/inputs/TextInput";
+import DataOptionPanel from "./DataOptionPanel";
+
+const TrainingPanel = (props) => {
+  console.log("TrainingPanel - Props received:", props);
+  console.log("TrainingPanel - currentSystem:", props.currentSystem);
+  console.log("TrainingPanel - apiPrefix:", props.apiPrefix);
+  
+  let [currentEdit, setCurrentEdit] = useState(props.data?.training?.[0] || {});
+  let [editUpdate, setEditUpdate] = useState(false);
+  let [selectedSystem, setSelectedSystem] = useState(props.currentSystem || 'EOHS');
+  
+  // Update selected system when currentSystem prop changes
+  useEffect(() => {
+    console.log("TrainingPanel - currentSystem changed to:", props.currentSystem);
+    setSelectedSystem(props.currentSystem || 'EOHS');
+  }, [props.currentSystem]);
+  
+  // Add null checks to prevent errors
+  if (!props.data || !props.data.training || props.data.training.length === 0) {
+    return (
+      <div style={{ padding: "20px", textAlign: "center" }}>
+        <p>Loading training data...</p>
+      </div>
+    );
+  }
+  if (editUpdate) {
+    let min = 0;
+    let max = props.data.training.length;
+    setCurrentEdit(
+      props.data.training[Math.floor(Math.random() * (max - min)) + min]
+    );
+    setEditUpdate(false);
+  }
+  return (
+    <DataOptionPanel dataLabel="Training">
+      <FormContainer
+        dataHandler={props.dataHandler}
+        action="addTraining"
+        apiPrefix={props.apiPrefix}
+        key={Math.floor(Math.random() * 10000)}
+      >
+        <TextInput label="Training Name" name="name"></TextInput>
+        <TextInput label="Training Description" name="description"></TextInput>
+        <SingleOptionInput
+          label="Training Type"
+          name="type"
+          options={[
+            { name: "Internal", value: "in", id: "in" },
+            { name: "External", value: "ex", id: "ex" },
+          ]}
+          selected="in"
+        ></SingleOptionInput>
+        <SingleOptionInput
+          label="System Type"
+          name="system_type"
+          options={[
+            { name: "IATF", value: "IATF", id: "IATF" },
+            { name: "EOHS", value: "EOHS", id: "EOHS" },
+          ]}
+          selected={props.currentSystem}
+          onSystemChange={props.onSystemChange}
+        ></SingleOptionInput>
+        <MultiOptionInput
+          label="Departments"
+          name="depts"
+          options={props.data.department.map((ele) => {
+            let dt = {
+              id: ele.id,
+              name: ele.name,
+            };
+            return dt;
+          })}
+        ></MultiOptionInput>
+        <div style={{ fontSize: "10px", color: "#666", marginTop: "5px" }}>
+          Debug: Available departments = {props.data.department.length}
+        </div>
+      </FormContainer>
+      <FormContainer
+        dataHandler={props.dataHandler}
+        action="editTraining"
+        apiPrefix={props.apiPrefix}
+        key={Math.floor(Math.random() * 10000)}
+        additionalData={[{ name: "id", value: currentEdit.id }]}
+        setEditUpdate={setEditUpdate}
+      >
+        <SingleOptionInput
+          label="Training"
+          name="training"
+          options={props.data.training}
+          selected={currentEdit.id}
+          editChange={setCurrentEdit}
+        ></SingleOptionInput>
+        <TextInput
+          label="Training Name"
+          value={currentEdit.name}
+          name="name"
+        ></TextInput>
+        <TextInput
+          label="Training Description"
+          value={currentEdit.description}
+          name="description"
+        ></TextInput>
+        <SingleOptionInput
+          label="Training Type"
+          name="type"
+          options={[
+            { name: "Internal", value: "in", id: "in" },
+            { name: "External", value: "ex", id: "ex" },
+          ]}
+          selected={currentEdit.type}
+        ></SingleOptionInput>
+        <MultiOptionInput
+          label="Departments"
+          name="depts"
+          options={props.data.department.map((ele) => {
+            let dt = {
+              id: ele.id,
+              name: ele.name,
+            };
+            return dt;
+          })}
+          value={props.data.links[currentEdit.id]}
+        ></MultiOptionInput>
+      </FormContainer>
+      <FormContainer
+        dataHandler={props.dataHandler}
+        action="delTraining"
+        apiPrefix={props.apiPrefix}
+        key={Math.floor(Math.random() * 10000)}
+        additionalData={[{ name: "id", value: currentEdit.id }]}
+        checkLen={props.data.training.length}
+      >
+        <SingleOptionInput
+          label="Training"
+          name="training"
+          options={props.data.training}
+          selected={currentEdit.id}
+          editChange={setCurrentEdit}
+        ></SingleOptionInput>
+        <div></div>
+      </FormContainer>
+    </DataOptionPanel>
+  );
+};
+export default TrainingPanel;

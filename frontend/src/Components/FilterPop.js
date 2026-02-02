@@ -17,4 +17,4 @@ const FilterPop = (props) => {
     )
 }
 
-export default FilterPop
+export default FilterPop;

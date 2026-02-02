@@ -1,14 +1,29 @@
 const SingleOptionInput = (props) => {
+
   const handleChange = (e) => {
-    let datae = JSON.parse(JSON.stringify(props.data));
-    let data = datae[props.index];
-    data.value = e.target.value;
+    // Don't prevent default for select elements - it interferes with dropdown functionality
+    // e.preventDefault(); // Removed this line as it was preventing dropdown from working
+    
+    // Call editChange first to update parent state
     if (props.editChange) {
-      props.editChange(
-        props.options.filter((ele) => ele.id == e.target.value)[0]
-      );
+      const selectedOption = props.options.filter((ele) => ele.id == e.target.value)[0];
+      if (selectedOption) {
+        props.editChange(selectedOption);
+      }
     }
-    props.setDataState(datae);
+    
+    // Handle system change for System Type dropdown
+    if (props.onSystemChange && props.name === 'system_type') {
+      props.onSystemChange(e.target.value);
+    }
+    
+    // Update form data state if available
+    if (props.setDataState && props.data && props.index !== undefined) {
+      let datae = JSON.parse(JSON.stringify(props.data));
+      let data = datae[props.index];
+      data.value = e.target.value;
+      props.setDataState(datae);
+    }
   };
   return (
     <div className="single-select-input">
@@ -19,16 +34,12 @@ const SingleOptionInput = (props) => {
         onChange={handleChange}
         className="single-select-box"
         disabled={props.disabled}
+        value={props.value || props.selected || ''}
       >
+        <option value="">{props.placeholder || "Select an option..."}</option>
         {props.options.map((element) => {
-          if (props.options.length == 2)
-            console.log(
-              element.id == props.selected,
-              element.id,
-              props.selected
-            );
           return (
-            <option value={element.id} selected={element.id == props.selected}>
+            <option key={element.id} value={element.id}>
               {element.name}
             </option>
           );

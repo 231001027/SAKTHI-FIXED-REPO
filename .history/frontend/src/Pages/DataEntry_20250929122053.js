@@ -1,0 +1,166 @@
+import React, { useState, useEffect } from "react";
+import "../Styles/dataentry.css";
+import FormContainer from "../Components/form/FormContainer";
+import TextInput from "../Components/form/inputs/TextInput";
+import SingleOptionInput from "../Components/form/inputs/SingleOptionInput";
+import MultiOptionInput from "../Components/form/inputs/MultiOptionInput";
+import DataOptionPanel from "../Components/Panel/DataEntryPanels/DataOptionPanel";
+import DepartmentPanel from "../Components/Panel/DataEntryPanels/DepartmentPanel";
+import TrainingPanel from "../Components/Panel/DataEntryPanels/TrainingPanel";
+import EmployeePanel from "../Components/Panel/DataEntryPanels/EmployeePanel";
+import DesignationPanel from "../Components/Panel/DataEntryPanels/DesignationPanel";
+import TrainerPanel from "../Components/Panel/DataEntryPanels/TrainerPanel";
+import SchedulePanel from "../Components/Panel/DataEntryPanels/SchedulePanel";
+import NominationPanel from "../Components/Panel/DataEntryPanels/NominationPanel";
+import AttendancePanel from "../Components/Panel/DataEntryPanels/AttendancePanel";
+import EOHSDataHandler from "../Utility/EOHSDataHandler";
+import SystemToggle from "../Components/SystemToggle";
+import axios from "axios";
+
+const DataEntry = (props) => {
+  const [tableId, setTableId] = useState(0);
+  const [eohsData, setEohsData] = useState(null);
+  const [eohsDataHandler, setEohsDataHandler] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [currentSystem, setCurrentSystem] = useState('EOHS');
+  
+  const handleSystemChange = (system) => {
+    console.log('System changed to:', system);
+    setCurrentSystem(system);
+  };
+
+  // Fetch EOHS data by default
+  useEffect(() => {
+    setIsLoading(true);
+    axios
+      .get("http://" + window.location.hostname + ":8001/eohs")
+      .then((response) => {
+        setEohsData(response.data);
+        setEohsDataHandler(new EOHSDataHandler(setEohsData));
+        setIsLoading(false);
+      })
+      .catch((error) => {
+        console.error("EOHS Data Entry API Error:", error);
+        setIsLoading(false);
+      });
+  }, []);
+  const TableType = (props) => {
+    return (
+      <div
+        className="choose-table-btn"
+        onClick={() => setTableId(props.tableid)}
+      >
+        {props.name}
+      </div>
+    );
+  };
+
+  let tableList = [
+    "Department",
+    "Training",
+    "Employee",
+    "Desgination",
+    "Trainer",
+    "Schedule",
+    "Nominate Training",
+    "Attendence",
+  ];
+
+  return (
+    <div className="maincont">
+        {isLoading ? (
+        <div style={{ textAlign: "center", padding: "50px", fontSize: "18px" }}>
+          Loading EOHS Data Entry...
+        </div>
+      ) : (
+        <>
+          <div className="leftcont">
+            <ul>
+              {tableList.map((value, index) => {
+                const i = index;
+                return (
+                  <li className="li" style={{ width: "100%" }} id="li1">
+                    <TableType tableid={i} name={value}></TableType>
+                  </li>
+                );
+              })}
+            </ul>
+            {tableId === 1 && (
+              <div style={{ marginTop: "20px", padding: "10px" }}>
+                <SystemToggle onSystemChange={setCurrentSystem} />
+              </div>
+            )}
+          </div>
+          <div className="rightcont">
+            {eohsData && eohsDataHandler && eohsData.department && eohsData.department.length > 0 ? (
+              <>
+                {tableId == 0 && (
+                  <DepartmentPanel
+                    data={eohsData}
+                    dataHandler={eohsDataHandler}
+                    apiPrefix="/eohs"
+                  ></DepartmentPanel>
+                )}
+                {tableId == 1 && (
+                  <TrainingPanel
+                    data={eohsData}
+                    dataHandler={eohsDataHandler}
+                    apiPrefix="/eohs"
+                    currentSystem={currentSystem}
+                  ></TrainingPanel>
+                )}
+                {tableId == 2 && (
+                  <EmployeePanel
+                    data={eohsData}
+                    dataHandler={eohsDataHandler}
+                    apiPrefix="/eohs"
+                  ></EmployeePanel>
+                )}
+                {tableId == 3 && (
+                  <DesignationPanel
+                    data={eohsData}
+                    dataHandler={eohsDataHandler}
+                    apiPrefix="/eohs"
+                  ></DesignationPanel>
+                )}
+                {tableId == 4 && (
+                  <TrainerPanel
+                    data={eohsData}
+                    dataHandler={eohsDataHandler}
+                    apiPrefix="/eohs"
+                  ></TrainerPanel>
+                )}
+                {tableId == 5 && (
+                  <SchedulePanel
+                    data={eohsData}
+                    dataHandler={eohsDataHandler}
+                    apiPrefix="/eohs"
+                  ></SchedulePanel>
+                )}
+                {tableId == 6 && (
+                  <NominationPanel
+                    data={eohsData}
+                    dataHandler={eohsDataHandler}
+                    apiPrefix="/eohs"
+                  ></NominationPanel>
+                )}
+                {tableId == 7 && (
+                  <AttendancePanel
+                    data={eohsData}
+                    dataHandler={eohsDataHandler}
+                    apiPrefix="/eohs"
+                  ></AttendancePanel>
+                )}
+              </>
+            ) : (
+              <div style={{ padding: "20px", textAlign: "center" }}>
+                <p>Loading data...</p>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
+export default DataEntry;

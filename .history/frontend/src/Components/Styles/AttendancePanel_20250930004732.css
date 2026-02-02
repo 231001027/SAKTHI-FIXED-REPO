@@ -1,0 +1,225 @@
+/* Training Attendance Panel Styles */
+.attendance-form-container {
+  background-color: #1a1a2e;
+  color: white;
+  padding: 20px;
+  border-radius: 8px;
+  min-height: 100vh;
+}
+
+/* Form Field Styling */
+.form-field {
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.form-label {
+  color: white;
+  font-weight: 500;
+  min-width: 200px;
+  text-align: left;
+}
+
+/* Input Field Styling */
+.text-input-box {
+  background-color: white;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  padding: 8px 12px;
+  color: #333;
+  min-width: 200px;
+}
+
+.text-input-box:focus {
+  outline: none;
+  border-color: #4a90e2;
+  box-shadow: 0 0 5px rgba(74, 144, 226, 0.3);
+}
+
+/* Employee Section Styling */
+.employee-section {
+  margin: 30px 0;
+  background-color: #16213e;
+  padding: 20px;
+  border-radius: 8px;
+}
+
+.employee-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 15px;
+}
+
+.employee-columns {
+  display: flex;
+  gap: 100px;
+}
+
+.column-header {
+  color: white;
+  font-weight: bold;
+  font-size: 14px;
+}
+
+.select-all-btn {
+  background-color: #6c757d;
+  color: white;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  transition: background-color 0.3s;
+}
+
+.select-all-btn:hover {
+  background-color: #5a6268;
+}
+
+/* File Upload Section */
+.file-upload-section {
+  margin-top: 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.file-upload-item {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  background-color: #16213e;
+  padding: 15px;
+  border-radius: 6px;
+}
+
+.file-label {
+  color: white;
+  font-weight: 500;
+  min-width: 100px;
+}
+
+/* File Upload Button Styling */
+.choose-file-btn {
+  background-color: #6c757d;
+  color: white;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  transition: background-color 0.3s;
+}
+
+.choose-file-btn:hover {
+  background-color: #5a6268;
+}
+
+.upload-btn {
+  background-color: #6c757d;
+  color: white;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  transition: background-color 0.3s;
+}
+
+.upload-btn:hover {
+  background-color: #5a6268;
+}
+
+.upload-status {
+  color: #dc3545;
+  font-size: 14px;
+  margin-left: 10px;
+}
+
+/* Submit Button */
+.submit-btn {
+  background-color: #dc3545;
+  color: white;
+  border: none;
+  padding: 12px 30px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: bold;
+  margin-top: 30px;
+  width: 100%;
+  transition: background-color 0.3s;
+}
+
+.submit-btn:hover {
+  background-color: #c82333;
+}
+
+/* Dropdown Styling */
+.single-option-input {
+  background-color: white;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  color: #333;
+  min-width: 200px;
+}
+
+.single-option-input:focus {
+  outline: none;
+  border-color: #4a90e2;
+  box-shadow: 0 0 5px rgba(74, 144, 226, 0.3);
+}
+
+/* Multi Field Select Styling */
+.multi-field-select {
+  background-color: #16213e;
+  padding: 15px;
+  border-radius: 6px;
+}
+
+.multi-field-select .row-data {
+  display: flex;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid #2a3a5a;
+  color: white;
+}
+
+.multi-field-select .row-data:last-child {
+  border-bottom: none;
+}
+
+.multi-field-select .row-data input[type="checkbox"] {
+  margin-right: 10px;
+  transform: scale(1.2);
+}
+
+.multi-field-select .row-data .employee-name {
+  flex: 1;
+  font-weight: 500;
+}
+
+.multi-field-select .row-data .employee-department {
+  color: #aaa;
+  font-size: 14px;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .form-field {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  
+  .employee-columns {
+    gap: 50px;
+  }
+  
+  .file-upload-item {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

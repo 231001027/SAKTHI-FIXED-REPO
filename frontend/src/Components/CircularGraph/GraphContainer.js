@@ -81,6 +81,7 @@ export const GraphContainer = (props) => {
             let angle = index * perAngleOuter;
             return (
               <Node
+                key={`training-${value.id}`}
                 clickOpr={trainingClick}
                 handleLink={[addLinkState, removeLinkState]}
                 linkActive={revlinkState.includes(value.id)}
@@ -97,6 +98,7 @@ export const GraphContainer = (props) => {
 
             return (
               <Node
+                key={`department-${value.id}`}
                 clickOpr={deptClick}
                 handleLink={[addRevlinkState, removeRevlinkState]}
                 linkActive={linkState.includes(value.id)}

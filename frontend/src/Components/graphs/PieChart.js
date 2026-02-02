@@ -110,7 +110,7 @@ const PieChartComponent = (props) => {
                   onClick={pieClick}
                 >
                   {data.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={data[index].fill} />
+                    <Cell key={`cell-${entry.name || entry.id || index}-${index}`} fill={data[index].fill} />
                   ))}
                 </Pie>
                 <Tooltip content={<CustomTooltip />} />

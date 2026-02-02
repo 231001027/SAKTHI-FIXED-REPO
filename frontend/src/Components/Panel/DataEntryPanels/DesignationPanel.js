@@ -5,12 +5,21 @@ import TextInput from "../../form/inputs/TextInput";
 import DataOptionPanel from "./DataOptionPanel";
 
 const DesignationPanel = (props) => {
-  let [currentEdit, setCurrentEdit] = useState(props.data.designation[0]);
+  let [currentEdit, setCurrentEdit] = useState(props.data?.designation?.[0] || {});
+  
+  // Add null checks to prevent errors
+  if (!props.data) {
+    return (
+      <div style={{ padding: "20px", textAlign: "center" }}>
+        <p>Loading designation data...</p>
+      </div>
+    );
+  }
   return (
     <DataOptionPanel dataLabel="Designation">
       <FormContainer
         dataHandler={props.dataHandler}
-        action="addDsgn"
+        action="addDsgn" apiPrefix={props.apiPrefix}
         key={Math.floor(Math.random() * 10000)}
       >
         <TextInput label="Designation Name" name="name"></TextInput>
@@ -18,9 +27,9 @@ const DesignationPanel = (props) => {
       </FormContainer>
       <FormContainer
         dataHandler={props.dataHandler}
-        action="editDsgn"
+        action="editDsgn" apiPrefix={props.apiPrefix}
         key={Math.floor(Math.random() * 10000)}
-        additionalData={[{ name: "id", value: currentEdit.id }]}
+        additionalData={currentEdit.id ? [{ name: "id", value: currentEdit.id }] : []}
       >
         <SingleOptionInput
           label="Designation"
@@ -37,9 +46,9 @@ const DesignationPanel = (props) => {
       </FormContainer>
       <FormContainer
         dataHandler={props.dataHandler}
-        action="delDsgn"
+        action="delDsgn" apiPrefix={props.apiPrefix}
         key={Math.floor(Math.random() * 10000)}
-        additionalData={[{ name: "id", value: currentEdit.id }]}
+        additionalData={currentEdit.id ? [{ name: "id", value: currentEdit.id }] : []}
         checkLen={props.data.designation.length}
       >
         <SingleOptionInput

@@ -8,7 +8,7 @@ var router = express.Router();
 // Configure multer for file uploads
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    cb(null, "uploads/"); // Directory to save uploaded files
+    cb(null, path.join(__dirname, "uploads")); // Directory to save uploaded files (cross-platform)
   },
   filename: (req, file, cb) => {
     cb(null, (req.filename || "default") + path.extname(file.originalname)); // Rename file with timestamp
@@ -19,28 +19,32 @@ const upload = multer({ storage });
 
 // Create 'uploads' folder if it doesn't exist
 const fs = require("fs");
-if (!fs.existsSync("uploads")) {
-  fs.mkdirSync("uploads");
+const uploadsDir = path.join(__dirname, "uploads");
+if (!fs.existsSync(uploadsDir)) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
 let DBAction = new DBActionC();
 router.get("/", async (req, res) => {
   res.status(200);
+  
+  // Fetch from main training tables
   employees = await DBAction.getTableData("training_employee");
   designation = await DBAction.getTableData("training_designation");
   department = await DBAction.getTableData("training_department");
-
   trainingType = await DBAction.getTableData("training_trainingtype");
   nomination = await DBAction.getTableData("training_trainingnomination");
-  trainingDepartment = await DBAction.getTableData(
-    "training_trainingtype_department"
-  );
-
+  trainingDepartment = await DBAction.getTableData("training_trainingtype_department");
   trainer = await DBAction.getTableData("training_trainer");
   attendees = await DBAction.getTableData("training_trainingattendance");
-
   attendence = await DBAction.getTableData("training_trainingattendance");
   schedule = await DBAction.getTableData("training_trainingschedule");
+  
+  console.log(`Main endpoint - Total trainings: ${trainingType.length} (main system only)`);
+  console.log(`Main endpoint - Total schedules: ${schedule.length} (main system only)`);
+  console.log(`Main endpoint - Total departments: ${department.length} (main system only)`);
+  console.log(`Main endpoint - Total employees: ${employees.length} (main system only)`);
+  console.log(`Main endpoint - Total designations: ${designation.length} (main system only)`);
 
   data = {
     training: trainingType,
@@ -78,15 +82,22 @@ router.get("/", async (req, res) => {
   });
 
   schedule.forEach((element) => {
-    data.nominationByDateTraining[element.name_id][element.id] = [];
+    // Safety check: Only initialize if the training type exists
+    if (data.nominationByDateTraining[element.name_id]) {
+      data.nominationByDateTraining[element.name_id][element.id] = [];
+    } else {
+      console.warn(`Schedule ${element.id} references non-existent training ${element.name_id} (main endpoint)`);
+    }
   });
 
   nomination.forEach((element) => {
-    let training_id = schedule.filter((ele) => ele.id == element.training_id)[0]
-      .name_id;
-    data.nominationByDateTraining[training_id][element.training_id].push(
-      element.employee_id
-    );
+    let scheduleItem = schedule.filter((ele) => ele.id == element.training_id)[0];
+    let training_id = scheduleItem ? scheduleItem.name_id : null;
+    if (training_id && data.nominationByDateTraining[training_id] && data.nominationByDateTraining[training_id][element.training_id]) {
+      data.nominationByDateTraining[training_id][element.training_id].push(
+        element.employee_id
+      );
+    }
   });
 
   trainingDepartment.forEach((element) => {
@@ -136,12 +147,12 @@ router.get("/", async (req, res) => {
       k["department_name"] = DBAction.getDataById(
         department,
         element.department_id
-      ).name;
+      )?.name || "Unknown";
       delete k["department_id"];
       k["designation_name"] = DBAction.getDataById(
         designation,
         k["designation_id"]
-      ).name;
+      )?.name || "Unknown";
       delete k["designation_id"];
       data.employeebyDept[element.department_id].push(k);
     } else {
@@ -152,28 +163,28 @@ router.get("/", async (req, res) => {
       k["department_name"] = DBAction.getDataById(
         department,
         element.department_id
-      ).name;
+      )?.name || "Unknown";
       delete k["department_id"];
       k["designation_name"] = DBAction.getDataById(
         designation,
         k["designation_id"]
-      ).name;
+      )?.name || "Unknown";
       delete k["designation_id"];
       data.employeebyDept[element.department_id] = [k];
     }
   });
 
   nomination.forEach((element) => {
-    let trainingId = schedule.filter((ele) => ele.id == element.training_id)[0]
-      .name_id;
-    if (data.employeebyTraining[element.training_id] != null) {
+    let scheduleItem = schedule.filter((ele) => ele.id == element.training_id)[0];
+    let trainingId = scheduleItem ? scheduleItem.name_id : null;
+    if (trainingId && data.employeebyTraining[element.training_id] != null) {
       let k = DBAction.getDataById(employees, element.employee_id);
 
       data.employeebyDept[k.department_id]
         .filter((ele) => ele.id == k.id)[0]
         .training.push(trainingId);
       data.employeebyTraining[element.training_id].push(k);
-    } else {
+    } else if (trainingId) {
       let k = DBAction.getDataById(employees, element.employee_id);
       data.employeebyDept[k.department_id]
         .filter((ele) => ele.id == k.id)[0]
@@ -199,41 +210,118 @@ router.get("/", async (req, res) => {
     data.trainingBySchedules2[element.id] = [];
   });
 
+  // Create a new processed schedule array
+  let processedSchedule = [];
+  
   schedule.forEach((element) => {
     let ele = DBAction.clone(element);
-    delete ele["name_id"];
+    
+    // Keep created_at for timestamp display
+    const createdAtTimestamp = ele["created_at"];
+    
+    // Get training name BEFORE deleting name_id
+    const trainingData = DBAction.getDataById(trainingType, element.name_id);
+    const trainingName = trainingData ? trainingData.name : "Unknown Training";
+    
     delete ele["created_at"];
     delete ele["updated_at"];
-    delete ele["name_id"];
-    ele.TrainerName = DBAction.getDataById(trainer, ele["trainer_id"]).name;
+    
+    // Safely get trainer name, handle missing trainer_id
+    const trainerData = ele["trainer_id"] ? DBAction.getDataById(trainer, ele["trainer_id"]) : null;
+    ele.TrainerName = trainerData ? trainerData.name : "N/A";
     delete ele["trainer_id"];
+    
+    // Add training name to schedule object for frontend
+    ele.training_name = trainingName;
+    // Keep name_id for frontend lookups
+    ele.name_id = element.name_id;
+    
+    // Fix venue field - use training_area if venue is empty
+    if (!ele.venue || ele.venue.trim() === '') {
+      if (ele.training_area && ele.training_area.trim() !== '') {
+        ele.venue = ele.training_area;
+      } else if (ele.tp_code && ele.tp_code.trim() !== '') {
+        ele.venue = ele.tp_code;
+      } else {
+        ele.venue = "N/A";
+      }
+    }
+    
+    // Add to processed schedule array
+    processedSchedule.push(ele);
 
     let ele2 = {};
     ele2["id"] = ele.id;
-    ele2["name"] = ele.tp_code + " -> " + ele.from_date.substring(0, 10);
+    
+    // Get schedule code from venue field (with CODE: prefix handling)
+    let scheduleCode;
+    if (ele.venue && ele.venue.startsWith('CODE:')) {
+      // New schedule codes with CODE: prefix
+      scheduleCode = ele.venue.replace('CODE:', '');
+    } else if (ele.venue && ele.venue.trim() !== '') {
+      // Existing venue names
+      scheduleCode = ele.venue;
+    } else if (ele.tp_code && ele.tp_code.trim() !== '') {
+      // Fallback to tp_code if available
+      scheduleCode = ele.tp_code;
+    } else {
+      // Final fallback
+      scheduleCode = `Code-${ele.id}`;
+    }
+    
+    // Format timestamp from created_at
+    let timestamp = '';
+    if (createdAtTimestamp) {
+      const date = new Date(createdAtTimestamp);
+      // Format: YYYY-MM-DD HH:MM:SS
+      timestamp = date.toISOString().substring(0, 19).replace('T', ' ');
+    } else {
+      // Fallback to from_date if no created_at
+      timestamp = ele.from_date.substring(0, 10);
+    }
+    
+    // Format: Schedule Code -> Timestamp
+    ele2["name"] = scheduleCode + " -> " + timestamp;
     console.log(ele2);
-    data.trainingBySchedules[element.name_id].push(ele);
-    data.trainingBySchedules2[element.name_id].push(ele2);
+    
+    // Safety check: Only push if the training type exists
+    if (data.trainingBySchedules[element.name_id] && data.trainingBySchedules2[element.name_id]) {
+      data.trainingBySchedules[element.name_id].push(ele);
+      data.trainingBySchedules2[element.name_id].push(ele2);
+    } else {
+      console.warn(`Schedule ${element.id} references non-existent training ${element.name_id} (Training: ${trainingName})`);
+    }
   });
+  
+  // Replace the raw schedule data with processed schedule data
+  data.schedule = processedSchedule;
 
   schedule.forEach((element) => {
     let nominated = nomination.filter((ele) => ele.training_id == element.id);
     let out = [];
+    
+    console.log(`Backend - Schedule ${element.id}: Found ${nominated.length} nominations`);
+    console.log(`Backend - Schedule ${element.id}: Total attendees records: ${attendees.length}`);
+    
     nominated.forEach((nomin) => {
       let el = DBAction.clone(nomin);
-      if (
-        attendees.filter(
-          (ele) =>
-            ele.training_id == element.id &&
-            ele.employee_id == nomin.employee_id
-        ).length == 0
-      ) {
+      let attendanceRecord = attendees.filter(
+        (ele) =>
+          ele.training_id == element.id &&
+          ele.employee_id == nomin.employee_id
+      );
+      
+      console.log(`Backend - Schedule ${element.id}, Employee ${nomin.employee_id}: Found ${attendanceRecord.length} attendance records`);
+      
+      if (attendanceRecord.length == 0) {
         el.attended = false;
       } else {
         el.attended = true;
       }
       out.push(el);
     });
+    
+    console.log(`Backend - Schedule ${element.id}: Final attendance data: ${out.length} records`);
     data.trainingAttendenceEmp[element.id] = out;
   });
 
@@ -326,6 +414,7 @@ router.get("/", async (req, res) => {
   });
   department.forEach((dept) => {
     let empl = employees.filter((ele) => ele.department_id == dept.id);
+    console.log(`Building deptSpecificAttendence for department ${dept.name} (ID: ${dept.id}): Found ${empl.length} employees`);
     let trainings = data.revlinks[dept.id];
     let schedules = [];
     if (trainings)
@@ -366,33 +455,32 @@ router.get("/", async (req, res) => {
   res.end();
 });
 
-router.post("/addDept", async (req, res) => {
-  let status = await DBAction.addToTable("training_department", req.body, [
-    "head",
-    "name",
-  ]);
-  res.send(status);
-});
-router.post("/editDept", async (req, res) => {
-  let status = await DBAction.editFromTable("training_department", req.body);
-  res.send(status);
-});
-router.post("/delDept", async (req, res) => {
-  let status = await DBAction.deleteFromTable(
-    "training_department",
-    req.body.id
-  );
-
-  res.send(status);
-});
+// REMOVED: Old /addDept, /editDept, /delDept routes (lines 371-393)
+// These routes are now handled by the system_type-aware versions below (around line 646+)
+// Keeping these old routes would cause departments to always go to training_department table
 router.post("/addTraining", async (req, res) => {
+  console.log("=== Original addTraining START ===");
+  console.log("Original addTraining - Received data:", req.body);
+  
   let depts = JSON.parse(JSON.stringify(req.body.depts));
+  console.log("Original addTraining - Extracted departments:", depts);
   delete req.body["depts"];
+  
+  // Remove system_type field as it doesn't exist in training_trainingtype table
+  delete req.body["system_type"];
+  
+  // Set type field for original training table
+  if (req.body.type === 'iat') {
+    req.body.type = 'int'; // Convert IATF type to internal for original table
+  }
+  console.log("Original addTraining - Final req.body before DB insert:", req.body);
+  
   let status = await DBAction.addToTable("training_trainingtype", req.body, [
     "description",
     "name",
     "type",
   ]);
+  console.log("Original addTraining - DB insert status:", status);
   if (status != "Data Insertion Successfull") {
     res.send(status);
     return;
@@ -463,7 +551,11 @@ router.post("/addDsgn", async (req, res) => {
   let status = await DBAction.addToTable("training_designation", req.body, [
     "name",
   ]);
-  res.send(status);
+  if (status === "Data Insertion Successfull") {
+    res.status(200).json({ status: "success", message: status });
+  } else {
+    res.status(400).json({ status: "error", message: status });
+  }
 });
 router.post("/editDsgn", async (req, res) => {
   let status = await DBAction.editFromTable("training_designation", req.body);
@@ -484,7 +576,11 @@ router.post("/addTrainer", async (req, res) => {
     "designation_id",
     "category",
   ]);
-  res.send(status);
+  if (status === "Data Insertion Successfull") {
+    res.status(200).json({ status: "success", message: status });
+  } else {
+    res.status(400).json({ status: "error", message: status });
+  }
 });
 router.post("/editTrainer", async (req, res) => {
   let status = await DBAction.editFromTable("training_trainer", req.body);
@@ -501,7 +597,11 @@ router.post("/addEmployee", async (req, res) => {
     "designation_id",
     "department_id",
   ]);
-  res.send(status);
+  if (status === "Data Insertion Successfull") {
+    res.status(200).json({ status: "success", message: status });
+  } else {
+    res.status(400).json({ status: "error", message: status });
+  }
 });
 router.post("/editEmployee", async (req, res) => {
   let status = await DBAction.editFromTable("training_employee", req.body);
@@ -526,9 +626,14 @@ router.post("/addSchedule", async (req, res) => {
   let status = await DBAction.addToTable(
     "training_trainingschedule",
     req.body,
-    []
+    ["tp_code", "name_id", "trainer_id", "duration", "from_date", "to_date", "training_area"]
   );
-  res.send(status);
+  
+  if (status === "Data Insertion Successfull") {
+    res.json({ status: "success", message: "Schedule added successfully" });
+  } else {
+    res.status(400).json({ status: "error", message: status });
+  }
 });
 router.post("/editSchedule", async (req, res) => {
   function addDaysToDate(dateStr, days) {
@@ -557,42 +662,198 @@ router.post("/delSchedule", async (req, res) => {
 });
 
 router.post("/addNomination", async (req, res) => {
-  DBAction.DeleteDatabyField(
-    "training_trainingnomination",
-    "training_id",
-    req.body.id
-  );
-  let status;
+  try {
+    console.log("=== Original addNomination START ===");
+    console.log("Original addNomination - Received data:", req.body);
+    console.log("Original addNomination - name_id:", req.body.name_id);
+    console.log("Original addNomination - id:", req.body.id);
+    
+    // Check if name_id exists and is an array
+    if (!req.body.name_id || !Array.isArray(req.body.name_id) || req.body.name_id.length === 0) {
+      console.log("Original addNomination - No employees selected");
+      res.status(400).json({ status: "error", message: "Please select at least one employee" });
+      return;
+    }
+    
+    DBAction.DeleteDatabyField(
+      "training_trainingnomination",
+      "training_id",
+      req.body.id
+    );
+    let status;
 
-  for (let e in req.body.name_id) {
-    let ele = req.body.name_id[e];
-    let k = {};
-    k["employee_id"] = ele;
-    k["training_id"] = req.body.id;
-    status = await DBAction.addToTable("training_trainingnomination", k, []);
+    // Remove duplicates and convert to consistent format
+    const uniqueEmployeeIds = [...new Set(req.body.name_id.map(id => String(id)))];
+    console.log("Original addNomination - Unique employee IDs:", uniqueEmployeeIds);
+    
+    for (let e in uniqueEmployeeIds) {
+      let ele = uniqueEmployeeIds[e];
+      let k = {};
+      k["employee_id"] = ele;
+      k["training_id"] = req.body.id;
+      console.log("Original addNomination - Adding nomination:", k);
+      status = await DBAction.addToTable("training_trainingnomination", k, ["employee_id", "training_id"]);
+    }
+    
+    console.log("Original addNomination - Final status:", status);
+    if (status === "Data Insertion Successfull") {
+      res.status(200).json({ status: "success", message: status });
+    } else {
+      res.status(400).json({ status: "error", message: status });
+    }
+  } catch (error) {
+    console.log("Original addNomination - ERROR:", error);
+    res.status(500).json({ status: "error", message: "Error: " + error.message });
   }
-  res.send(status);
+  console.log("=== Original addNomination END ===");
 });
 
 router.post("/addAttendance", async (req, res) => {
-  let status;
-  for (let e in req.body.name_id) {
-    let ele = req.body.name_id[e];
-    DBAction.DeleteDatabyFields(
-      "training_trainingattendance",
-      "training_id",
-      req.body.id,
-      "employee_id",
-      ele
-    );
+  try {
+    console.log("=== Original addAttendance START ===");
+    console.log("Original addAttendance - Received data:", req.body);
+    console.log("Original addAttendance - name_id:", req.body.name_id);
+    console.log("Original addAttendance - id:", req.body.id);
+    console.log("Original addAttendance - attended_days:", req.body.attended_days);
+    
+    // Check if employees are selected
+    if (!req.body.name_id || !Array.isArray(req.body.name_id) || req.body.name_id.length === 0) {
+      console.log("Original addAttendance - No employees selected");
+      res.status(400).json({ status: "error", message: "Please select at least one employee" });
+      return;
+    }
 
-    let k = {};
-    k["employee_id"] = ele;
-    k["training_id"] = req.body.id;
-    k["attended_days"] = req.body.attended_days;
-    status = await DBAction.addToTable("training_trainingattendance", k, []);
+    let status;
+    for (let e in req.body.name_id) {
+      let ele = req.body.name_id[e];
+      console.log("Original addAttendance - Processing employee:", ele);
+      
+      DBAction.DeleteDatabyFields(
+        "training_trainingattendance",
+        "training_id",
+        req.body.id,
+        "employee_id",
+        ele
+      );
+
+      let k = {};
+      k["employee_id"] = ele;
+      k["training_id"] = req.body.id;
+      k["attended_days"] = req.body.attended_days;
+      console.log("Original addAttendance - Adding attendance:", k);
+      status = await DBAction.addToTable("training_trainingattendance", k, ["employee_id", "training_id", "attended_days"]);
+    }
+    
+    console.log("Original addAttendance - Final status:", status);
+    if (status === "Data Insertion Successfull") {
+      res.status(200).json({ status: "success", message: "Attendance recorded successfully" });
+    } else {
+      res.status(400).json({ status: "error", message: status });
+    }
+  } catch (error) {
+    console.log("Original addAttendance - ERROR:", error);
+    res.status(500).json({ status: "error", message: "Error: " + error.message });
   }
-  res.send(status);
+  console.log("=== Original addAttendance END ===");
+});
+
+// Original Department Management
+router.post("/addDept", async (req, res) => {
+  console.log("=== Original addDept START ===");
+  console.log("Original addDept - Received data:", req.body);
+  
+  try {
+    // Determine which table to use based on system_type
+    let tableName = "training_department"; // Default to original table
+    let systemType = req.body.system_type || 'EOHS'; // Default to EOHS if not specified
+    
+    if (systemType === 'IATF') {
+      tableName = "iatf_department";
+    } else if (systemType === 'EOHS') {
+      tableName = "eohs_department";
+    }
+    
+    console.log("Original addDept - System Type:", systemType);
+    console.log("Original addDept - Using table:", tableName);
+    
+    // Remove system_type from the data before inserting
+    delete req.body.system_type;
+    
+    let status = await DBAction.addToTable(tableName, req.body, [
+      "head",
+      "name",
+    ]);
+    
+    if (status === "Data Insertion Successfull") {
+      res.status(200).json({ status: "success", message: status });
+    } else {
+      res.status(400).json({ status: "error", message: status });
+    }
+  } catch (error) {
+    console.log("Original addDept - ERROR:", error);
+    res.status(500).json({ status: "error", message: "Error: " + error.message });
+  }
+  console.log("=== Original addDept END ===");
+});
+
+router.post("/editDept", async (req, res) => {
+  console.log("=== Original editDept START ===");
+  console.log("Original editDept - Received data:", req.body);
+  
+  try {
+    // Determine which table to use based on system_type
+    let tableName = "training_department"; // Default to original table
+    let systemType = req.body.system_type || 'EOHS'; // Default to EOHS if not specified
+    
+    if (systemType === 'IATF') {
+      tableName = "iatf_department";
+    } else if (systemType === 'EOHS') {
+      tableName = "eohs_department";
+    }
+    
+    console.log("Original editDept - System Type:", systemType);
+    console.log("Original editDept - Using table:", tableName);
+    
+    // Remove system_type from the data before updating
+    delete req.body.system_type;
+    
+    let status = await DBAction.editFromTable(tableName, req.body);
+    res.send(status);
+  } catch (error) {
+    console.log("Original editDept - ERROR:", error);
+    res.status(500).json({ status: "error", message: "Error: " + error.message });
+  }
+  console.log("=== Original editDept END ===");
+});
+
+router.post("/delDept", async (req, res) => {
+  console.log("=== Original delDept START ===");
+  console.log("Original delDept - Received data:", req.body);
+  
+  try {
+    // Determine which table to use based on system_type
+    let tableName = "training_department"; // Default to original table
+    let systemType = req.body.system_type || 'EOHS'; // Default to EOHS if not specified
+    
+    if (systemType === 'IATF') {
+      tableName = "iatf_department";
+    } else if (systemType === 'EOHS') {
+      tableName = "eohs_department";
+    }
+    
+    console.log("Original delDept - System Type:", systemType);
+    console.log("Original delDept - Using table:", tableName);
+    
+    // Remove system_type from the data before deleting
+    delete req.body.system_type;
+    
+    let status = await DBAction.deleteFromTable(tableName, req.body.id);
+    res.send(status);
+  } catch (error) {
+    console.log("Original delDept - ERROR:", error);
+    res.status(500).json({ status: "error", message: "Error: " + error.message });
+  }
+  console.log("=== Original delDept END ===");
 });
 
 router.post(
@@ -609,5 +870,1459 @@ router.post(
     res.send(`File uploaded as ${req.file.filename}`);
   }
 );
+
+// ==================== EOHS API ENDPOINTS ====================
+
+// EOHS Main Data Endpoint
+router.get("/eohs", async (req, res) => {
+  res.status(200);
+  employees = await DBAction.getTableData("eohs_employee");
+  designation = await DBAction.getTableData("eohs_designation");
+  department = await DBAction.getTableData("eohs_department");
+
+  trainingType = await DBAction.getTableData("eohs_trainingtype");
+  nomination = await DBAction.getTableData("eohs_trainingnomination");
+  trainingDepartment = await DBAction.getTableData(
+    "eohs_trainingtype_department"
+  );
+
+  trainer = await DBAction.getTableData("eohs_trainer");
+  attendees = await DBAction.getTableData("eohs_trainingattendance");
+
+  attendence = await DBAction.getTableData("eohs_trainingattendance");
+  schedule = await DBAction.getTableData("eohs_trainingschedule");
+
+  data = {
+    training: trainingType,
+    department: department,
+    links: {},
+    revlinks: {},
+    linkWemp: {},
+    trainingCount: {},
+    departmentCount: {},
+    departmentCount2: {},
+    employeebyTraining: {},
+    employeebyDept: {},
+    trainer: trainer,
+    schedule: schedule,
+    employees: employees,
+    designation: designation,
+    nominationtable: nomination,
+    empunderTrain: 0,
+    trainingBySchedules: {},
+    trainingBySchedules2: {},
+    trainingAttendenceEmp: {},
+    trainingDeptAttendence: {},
+    deptSpecificAttendence: {},
+    nominationByDateTraining: {},
+    DbarGF: {},
+    DbarGF2: {},
+    filter: {
+      training: trainingType,
+      department: department,
+    },
+  };
+
+  // Process data relationships (same logic as main endpoint)
+  trainingType.forEach((element) => {
+    data.nominationByDateTraining[element.id] = {};
+    data.trainingBySchedules[element.id] = [];
+    data.trainingBySchedules2[element.id] = [];
+  });
+
+  // Initialize employeebyTraining for each schedule
+  schedule.forEach((element) => {
+    data.employeebyTraining[element.id] = [];
+  });
+
+  // Create a new processed schedule array for EOHS
+  let processedScheduleEOHS = [];
+  
+  schedule.forEach((element) => {
+    let ele = DBAction.clone(element);
+    
+    // Keep created_at for timestamp display
+    const createdAtTimestamp = ele["created_at"];
+    
+    // Get training name BEFORE deleting name_id
+    const trainingData = DBAction.getDataById(trainingType, element.name_id);
+    const trainingName = trainingData ? trainingData.name : "Unknown Training";
+    
+    delete ele["created_at"];
+    delete ele["updated_at"];
+    // name_id will be kept for frontend
+    
+    // Safely get trainer name
+    const trainerData = ele["trainer_id"] ? DBAction.getDataById(trainer, ele["trainer_id"]) : null;
+    ele.TrainerName = trainerData ? trainerData.name : "N/A";
+    delete ele["trainer_id"];
+    
+    // Add training name to schedule object for frontend
+    ele.training_name = trainingName;
+    // Keep name_id for frontend lookups
+    ele.name_id = element.name_id;
+    
+    // Fix venue field - use training_area if venue is empty
+    if (!ele.venue || ele.venue.trim() === '') {
+      if (ele.training_area && ele.training_area.trim() !== '') {
+        ele.venue = ele.training_area;
+      } else if (ele.tp_code && ele.tp_code.trim() !== '') {
+        ele.venue = ele.tp_code;
+      } else {
+        ele.venue = "N/A";
+      }
+    }
+    
+    // Add to processed schedule array
+    processedScheduleEOHS.push(ele);
+
+    let ele2 = {};
+    ele2["id"] = ele.id;
+    
+    // Get schedule code from venue field (with CODE: prefix handling)
+    let scheduleCode;
+    if (ele.venue && ele.venue.startsWith('CODE:')) {
+      scheduleCode = ele.venue.replace('CODE:', '');
+    } else if (ele.venue && ele.venue.trim() !== '') {
+      scheduleCode = ele.venue;
+    } else if (ele.tp_code && ele.tp_code.trim() !== '') {
+      scheduleCode = ele.tp_code;
+    } else {
+      scheduleCode = `Code-${ele.id}`;
+    }
+    
+    // Format timestamp from created_at
+    let timestamp = '';
+    if (createdAtTimestamp) {
+      const date = new Date(createdAtTimestamp);
+      timestamp = date.toISOString().substring(0, 19).replace('T', ' ');
+    } else {
+      timestamp = ele.from_date.substring(0, 10);
+    }
+    
+    // Format: Schedule Code -> Timestamp
+    ele2["name"] = scheduleCode + " -> " + timestamp;
+    console.log(ele2);
+    // Safety check: Only push if the training type exists
+    if (data.trainingBySchedules[element.name_id] && data.trainingBySchedules2[element.name_id]) {
+      data.trainingBySchedules[element.name_id].push(ele);
+      data.trainingBySchedules2[element.name_id].push(ele2);
+      data.nominationByDateTraining[element.name_id][element.id] = [];
+    } else {
+      console.warn(`Schedule ${element.id} references non-existent training ${element.name_id}`);
+    }
+  });
+
+  // Replace the raw schedule data with processed schedule data
+  data.schedule = processedScheduleEOHS;
+
+  nomination.forEach((element) => {
+    let scheduleItem = schedule.filter((ele) => ele.id == element.training_id)[0];
+    let training_id = scheduleItem ? scheduleItem.name_id : null;
+    if (training_id && data.nominationByDateTraining[training_id] && data.nominationByDateTraining[training_id][element.training_id]) {
+      data.nominationByDateTraining[training_id][element.training_id].push(
+        element.employee_id
+      );
+    }
+  });
+
+  trainingDepartment.forEach((element) => {
+    if (data.links[element.trainingtype_id]) {
+      data.links[element.trainingtype_id].push(element.department_id);
+    } else {
+      data.links[element.trainingtype_id] = [element.department_id];
+    }
+  });
+
+  trainingDepartment.forEach((element) => {
+    if (data.revlinks[element.department_id]) {
+      data.revlinks[element.department_id].push(element.trainingtype_id);
+    } else {
+      data.revlinks[element.department_id] = [element.trainingtype_id];
+    }
+  });
+
+  // Calculate training counts and employee statistics
+  nomination.forEach((element) => {
+    if (data.trainingCount[element.training_id]) {
+      data.trainingCount[element.training_id] += 1;
+    } else {
+      data.trainingCount[element.training_id] = 1;
+    }
+  });
+
+  employees.forEach((element) => {
+    if (data.departmentCount2[element.department_id]) {
+      data.departmentCount2[element.department_id] += 1;
+    } else {
+      data.departmentCount2[element.department_id] = 1;
+    }
+  });
+
+  // Process employee data with department and designation names
+  employees.forEach((element) => {
+    if (data.employeebyDept[element.department_id]) {
+      let k = DBAction.clone(element);
+      k.training = [];
+      delete k["created_at"];
+      delete k["updated_at"];
+      k["department_name"] = DBAction.getDataById(
+        department,
+        element.department_id
+      )?.name || "Unknown";
+      delete k["department_id"];
+      k["designation_name"] = DBAction.getDataById(
+        designation,
+        k["designation_id"]
+      )?.name || "Unknown";
+      delete k["designation_id"];
+      data.employeebyDept[element.department_id].push(k);
+    } else {
+      let k = DBAction.clone(element);
+      k.training = [];
+      delete k["created_at"];
+      delete k["updated_at"];
+      k["department_name"] = DBAction.getDataById(
+        department,
+        element.department_id
+      )?.name || "Unknown";
+      delete k["department_id"];
+      k["designation_name"] = DBAction.getDataById(
+        designation,
+        k["designation_id"]
+      )?.name || "Unknown";
+      delete k["designation_id"];
+      data.employeebyDept[element.department_id] = [k];
+    }
+  });
+
+  // Process employee nominations to track which trainings each employee has
+  nomination.forEach((element) => {
+    let scheduleItem = schedule.filter((ele) => ele.id == element.training_id)[0];
+    let trainingId = scheduleItem ? scheduleItem.name_id : null;
+    if (trainingId && data.employeebyTraining[element.training_id] != null) {
+      let k = DBAction.getDataById(employees, element.employee_id);
+      if (k && data.employeebyDept[k.department_id]) {
+        let empInDept = data.employeebyDept[k.department_id].filter((ele) => ele.id == k.id)[0];
+        if (empInDept) {
+          empInDept.training.push(trainingId);
+        }
+        data.employeebyTraining[element.training_id].push(k);
+      }
+    } else if (trainingId) {
+      let k = DBAction.getDataById(employees, element.employee_id);
+      if (k && data.employeebyDept[k.department_id]) {
+        let empInDept = data.employeebyDept[k.department_id].filter((ele) => ele.id == k.id)[0];
+        if (empInDept) {
+          empInDept.training.push(trainingId);
+        }
+        data.employeebyTraining[element.training_id] = [k];
+      }
+    }
+  });
+
+  // Calculate employees trained count
+  Object.keys(data.employeebyDept).forEach((key) => {
+    data.employeebyDept[key].forEach((ele) => {
+      if (ele.training.length != 0) {
+        data.empunderTrain += 1;
+        if (data.departmentCount[key] != null) {
+          data.departmentCount[key] += 1;
+        } else {
+          data.departmentCount[key] = 1;
+        }
+      }
+    });
+  });
+
+  // Add attendance processing (missing from EOHS endpoint)
+  schedule.forEach((element) => {
+    let nominated = nomination.filter((ele) => ele.training_id == element.id);
+    let out = [];
+    
+    console.log(`EOHS Backend - Schedule ${element.id}: Found ${nominated.length} nominations`);
+    console.log(`EOHS Backend - Schedule ${element.id}: Total attendees records: ${attendees.length}`);
+    
+    nominated.forEach((nomin) => {
+      let el = DBAction.clone(nomin);
+      let attendanceRecord = attendees.filter(
+        (ele) =>
+          ele.training_id == element.id &&
+          ele.employee_id == nomin.employee_id
+      );
+      
+      console.log(`EOHS Backend - Schedule ${element.id}, Employee ${nomin.employee_id}: Found ${attendanceRecord.length} attendance records`);
+      
+      if (attendanceRecord.length == 0) {
+        el.attended = false;
+      } else {
+        el.attended = true;
+      }
+      out.push(el);
+    });
+    
+    console.log(`EOHS Backend - Schedule ${element.id}: Final attendance data: ${out.length} records`);
+    data.trainingAttendenceEmp[element.id] = out;
+  });
+
+  res.send(data);
+  res.end();
+});
+
+// EOHS Department Management
+router.post("/eohs/addDept", async (req, res) => {
+  let status = await DBAction.addToTable("eohs_department", req.body, [
+    "head",
+    "name",
+  ]);
+  if (status === "Data Insertion Successfull") {
+    res.status(200).json({ status: "success", message: status });
+  } else {
+    res.status(400).json({ status: "error", message: status });
+  }
+});
+
+router.post("/eohs/editDept", async (req, res) => {
+  let status = await DBAction.editFromTable("eohs_department", req.body);
+  res.send(status);
+});
+
+router.post("/eohs/delDept", async (req, res) => {
+  let status = await DBAction.deleteFromTable(
+    "eohs_department",
+    req.body.id
+  );
+  res.send(status);
+});
+
+// EOHS Training Management
+router.post("/eohs/addTraining", async (req, res) => {
+  console.log("=== EOHS addTraining START ===");
+  console.log("EOHS addTraining - Received data:", req.body);
+  
+  try {
+    let depts = JSON.parse(JSON.stringify(req.body.depts));
+    console.log("EOHS addTraining - Extracted departments:", depts);
+    delete req.body["depts"];
+    
+    // Set system type for EOHS and remove system_type field
+    // Override the type field regardless of what the frontend sends
+    req.body.type = 'eoh'; // Always 'eoh' for EOHS system
+    delete req.body.system_type; // Remove system_type field
+    console.log("EOHS addTraining - Final req.body before DB insert:", req.body);
+    
+    let status = await DBAction.addToTable("eohs_trainingtype", req.body, [
+      "description",
+      "name",
+      "type",
+    ]);
+    console.log("EOHS addTraining - DB insert status:", status);
+    if (status != "Data Insertion Successfull") {
+      console.log("EOHS addTraining - DB insert failed:", status);
+      res.status(400).json({ status: "error", message: status });
+      return;
+    }
+    console.log("EOHS addTraining - DB insert successful, getting training ID...");
+    
+    let id = await DBAction.getIDbyField(
+      "eohs_trainingtype",
+      "name",
+      req.body.name
+    );
+    console.log("EOHS addTraining - Got training ID:", id);
+    
+    console.log("EOHS addTraining - Adding department links...");
+    for (el in depts) {
+      console.log(`EOHS addTraining - Adding department ${depts[el]} to training ${id}`);
+      status = await DBAction.addToTable(
+        "eohs_trainingtype_department",
+        { trainingtype_id: id, department_id: depts[el] },
+        ["trainingtype_id", "department_id"]
+      );
+      if (status != "Data Insertion Successfull") {
+        console.log("EOHS addTraining - Department link failed:", status);
+        res.status(400).json({ status: "error", message: status });
+        return;
+      }
+    }
+    console.log("EOHS addTraining - All department links added successfully");
+    res.status(200).json({ status: "success", message: status });
+  } catch (error) {
+    console.log("EOHS addTraining - ERROR:", error);
+    res.status(500).json({ status: "error", message: "Error: " + error.message });
+  }
+  console.log("=== EOHS addTraining END ===");
+});
+
+router.post("/eohs/editTraining", async (req, res) => {
+  let depts = JSON.parse(JSON.stringify(req.body.depts));
+  delete req.body["depts"];
+  delete req.body["system_type"]; // Remove system_type if present
+  let id = req.body.id;
+  let status = await DBAction.editFromTable("eohs_trainingtype", req.body);
+  if (status != "Data Insertion Successfull") {
+    res.send(status);
+    return;
+  }
+  status = await DBAction.DeleteDatabyField(
+    "eohs_trainingtype_department",
+    "trainingtype_id",
+    id
+  );
+  if (status != "data deleted successfully") {
+    res.send("Error Editing Data");
+    return;
+  }
+  for (el in depts) {
+    status = await DBAction.addToTable(
+      "eohs_trainingtype_department",
+      { trainingtype_id: id, department_id: depts[el] },
+      ["trainingtype_id", "department_id"]
+    );
+    if (status != "Data Insertion Successfull") {
+      res.send(status);
+      return;
+    }
+  }
+  res.send(status);
+});
+
+router.post("/eohs/delTraining", async (req, res) => {
+  let id = req.body.id;
+  let status = await DBAction.DeleteDatabyField(
+    "eohs_trainingtype_department",
+    "trainingtype_id",
+    id
+  );
+  status = await DBAction.deleteFromTable("eohs_trainingtype", req.body.id);
+  res.send(status);
+});
+
+// EOHS Employee Management
+router.post("/eohs/addEmployee", async (req, res) => {
+  let status = await DBAction.addToTable("eohs_employee", req.body, [
+    "emp_id",
+    "name",
+    "designation_id",
+    "department_id",
+  ]);
+  if (status === "Data Insertion Successfull") {
+    res.status(200).json({ status: "success", message: status });
+  } else {
+    res.status(400).json({ status: "error", message: status });
+  }
+});
+
+router.post("/eohs/editEmployee", async (req, res) => {
+  let status = await DBAction.editFromTable("eohs_employee", req.body);
+  res.send(status);
+});
+
+router.post("/eohs/delEmployee", async (req, res) => {
+  let status = await DBAction.deleteFromTable("eohs_employee", req.body.id);
+  res.send(status);
+});
+
+// EOHS Designation Management
+router.post("/eohs/addDsgn", async (req, res) => {
+  let status = await DBAction.addToTable("eohs_designation", req.body, [
+    "name",
+  ]);
+  if (status === "Data Insertion Successfull") {
+    res.status(200).json({ status: "success", message: status });
+  } else {
+    res.status(400).json({ status: "error", message: status });
+  }
+});
+
+router.post("/eohs/editDsgn", async (req, res) => {
+  let status = await DBAction.editFromTable("eohs_designation", req.body);
+  res.send(status);
+});
+
+router.post("/eohs/delDsgn", async (req, res) => {
+  let status = await DBAction.deleteFromTable(
+    "eohs_designation",
+    req.body.id
+  );
+  res.send(status);
+});
+
+// EOHS Trainer Management
+router.post("/eohs/addTrainer", async (req, res) => {
+  let status = await DBAction.addToTable("eohs_trainer", req.body, [
+    "name",
+    "expertise",
+    "designation_id",
+    "category",
+  ]);
+  if (status === "Data Insertion Successfull") {
+    res.status(200).json({ status: "success", message: status });
+  } else {
+    res.status(400).json({ status: "error", message: status });
+  }
+});
+
+router.post("/eohs/editTrainer", async (req, res) => {
+  let status = await DBAction.editFromTable("eohs_trainer", req.body);
+  res.send(status);
+});
+
+router.post("/eohs/delTrainer", async (req, res) => {
+  let status = await DBAction.deleteFromTable("eohs_trainer", req.body.id);
+  res.send(status);
+});
+
+// EOHS Schedule Management
+router.post("/eohs/addSchedule", async (req, res) => {
+  function addDaysToDate(dateStr, days) {
+    let date2 = new Date(
+      new Date(dateStr).getTime() + days * 24 * 60 * 60 * 1000
+    );
+    return date2.toISOString().split("T")[0];
+  }
+  req.body["to_date"] = addDaysToDate(
+    req.body.from_date,
+    req.body.duration - 1
+  );
+  
+  // Debug: Log the incoming request body
+  console.log("EOHS addSchedule - req.body:", req.body);
+  console.log("EOHS addSchedule - req.body.tp_code:", req.body.tp_code);
+  console.log("EOHS addSchedule - req.body.training_area:", req.body.training_area);
+  
+  // Store tp_code in venue field for EOHS table with prefix to distinguish from venue names
+  if (req.body.tp_code) {
+    console.log("EOHS addSchedule - Found tp_code:", req.body.tp_code);
+    req.body.venue = `CODE:${req.body.tp_code}`; // Store schedule code with prefix
+    // Keep training_area field for proper display
+    if (!req.body.training_area) {
+      req.body.training_area = req.body.tp_code; // Use tp_code as training_area if not provided
+    }
+    delete req.body.tp_code;
+    console.log("EOHS addSchedule - Set venue to:", req.body.venue);
+    console.log("EOHS addSchedule - Set training_area to:", req.body.training_area);
+  } else if (req.body.training_area) {
+    console.log("EOHS addSchedule - Using training_area:", req.body.training_area);
+    req.body.venue = req.body.training_area;
+    console.log("EOHS addSchedule - Set venue to:", req.body.venue);
+    console.log("EOHS addSchedule - Set training_area to:", req.body.training_area);
+  } else {
+    console.log("EOHS addSchedule - No tp_code or training_area found");
+    req.body.training_area = "TRAINING HALL"; // Default training area
+  }
+  
+  console.log("EOHS addSchedule - Final req.body:", req.body);
+  console.log("EOHS addSchedule - Final venue:", req.body.venue);
+  
+  let status = await DBAction.addToTable(
+    "eohs_trainingschedule",
+    req.body,
+    ["name_id", "trainer_id", "duration", "from_date", "to_date", "venue", "training_area"]
+  );
+  
+  if (status === "Data Insertion Successfull") {
+    res.json({ status: "success", message: "Schedule added successfully" });
+  } else {
+    res.status(400).json({ status: "error", message: status });
+  }
+});
+
+router.post("/eohs/editSchedule", async (req, res) => {
+  function addDaysToDate(dateStr, days) {
+    let date2 = new Date(
+      new Date(dateStr).getTime() + days * 24 * 60 * 60 * 1000
+    );
+    return date2.toISOString().split("T")[0];
+  }
+  // Store tp_code in venue field for EOHS table with prefix
+  if (req.body.tp_code) {
+    req.body.venue = `CODE:${req.body.tp_code}`; // Store schedule code with prefix
+    delete req.body.tp_code;
+  }
+  req.body["to_date"] = addDaysToDate(
+    req.body.from_date,
+    req.body.duration - 1
+  );
+  let status = await DBAction.editFromTable(
+    "eohs_trainingschedule",
+    req.body
+  );
+  res.send(status);
+});
+
+router.post("/eohs/delSchedule", async (req, res) => {
+  let status = await DBAction.deleteFromTable(
+    "eohs_trainingschedule",
+    req.body.id
+  );
+  res.send(status);
+});
+
+// EOHS Nomination Management
+router.post("/eohs/addNomination", async (req, res) => {
+  try {
+    console.log("=== EOHS addNomination START ===");
+    console.log("EOHS addNomination - Received data:", req.body);
+    console.log("EOHS addNomination - name_id:", req.body.name_id);
+    console.log("EOHS addNomination - id:", req.body.id);
+    
+    // Check if name_id exists and is an array
+    if (!req.body.name_id || !Array.isArray(req.body.name_id) || req.body.name_id.length === 0) {
+      console.log("EOHS addNomination - No employees selected");
+      res.status(400).json({ status: "error", message: "Please select at least one employee" });
+      return;
+    }
+    
+    DBAction.DeleteDatabyField(
+      "eohs_trainingnomination",
+      "training_id",
+      req.body.id
+    );
+    let status;
+
+    // Remove duplicates and convert to consistent format
+    const uniqueEmployeeIds = [...new Set(req.body.name_id.map(id => String(id)))];
+    console.log("EOHS addNomination - Unique employee IDs:", uniqueEmployeeIds);
+    
+    for (let e in uniqueEmployeeIds) {
+      let ele = uniqueEmployeeIds[e];
+      let k = {};
+      k["employee_id"] = ele;
+      k["training_id"] = req.body.id;
+      console.log("EOHS addNomination - Adding nomination:", k);
+      status = await DBAction.addToTable("eohs_trainingnomination", k, ["employee_id", "training_id"]);
+    }
+    
+    console.log("EOHS addNomination - Final status:", status);
+    if (status === "Data Insertion Successfull") {
+      res.status(200).json({ status: "success", message: status });
+    } else {
+      res.status(400).json({ status: "error", message: status });
+    }
+  } catch (error) {
+    console.log("EOHS addNomination - ERROR:", error);
+    res.status(500).json({ status: "error", message: "Error: " + error.message });
+  }
+  console.log("=== EOHS addNomination END ===");
+});
+
+// EOHS Attendance Management
+router.post("/eohs/addAttendance", async (req, res) => {
+  try {
+    console.log("=== EOHS addAttendance START ===");
+    console.log("EOHS addAttendance - Received data:", req.body);
+    console.log("EOHS addAttendance - name_id:", req.body.name_id);
+    console.log("EOHS addAttendance - id:", req.body.id);
+    console.log("EOHS addAttendance - attended_days:", req.body.attended_days);
+    
+    // Check if employees are selected
+    if (!req.body.name_id || !Array.isArray(req.body.name_id) || req.body.name_id.length === 0) {
+      console.log("EOHS addAttendance - No employees selected");
+      res.status(400).json({ status: "error", message: "Please select at least one employee" });
+      return;
+    }
+
+    let status;
+    for (let e in req.body.name_id) {
+      let ele = req.body.name_id[e];
+      console.log("EOHS addAttendance - Processing employee:", ele);
+      
+      DBAction.DeleteDatabyFields(
+        "eohs_trainingattendance",
+        "training_id",
+        req.body.id,
+        "employee_id",
+        ele
+      );
+
+      let k = {};
+      k["employee_id"] = ele;
+      k["training_id"] = req.body.id;
+      k["attended_days"] = req.body.attended_days;
+      console.log("EOHS addAttendance - Adding attendance:", k);
+      status = await DBAction.addToTable("eohs_trainingattendance", k, ["employee_id", "training_id", "attended_days"]);
+    }
+    
+    console.log("EOHS addAttendance - Final status:", status);
+    if (status === "Data Insertion Successfull") {
+      res.status(200).json({ status: "success", message: "Attendance recorded successfully" });
+    } else {
+      res.status(400).json({ status: "error", message: status });
+    }
+  } catch (error) {
+    console.log("EOHS addAttendance - ERROR:", error);
+    res.status(500).json({ status: "error", message: "Error: " + error.message });
+  }
+  console.log("=== EOHS addAttendance END ===");
+});
+
+// EOHS File Upload
+router.post(
+  "/eohs/file/:name",
+  async (req, res, next) => {
+    req.filename = req.params.name;
+    next();
+  },
+  upload.single("file"),
+  async (req, res) => {
+    if (!req.file) {
+      return res.status(400).send("No file uploaded.");
+    }
+    res.send(`File uploaded as ${req.file.filename}`);
+  }
+);
+
+// ==================== IATF API ENDPOINTS ====================
+
+// IATF Main Data Endpoint
+router.get("/iatf", async (req, res) => {
+  res.status(200);
+  employees = await DBAction.getTableData("iatf_employee");
+  designation = await DBAction.getTableData("iatf_designation");
+  department = await DBAction.getTableData("iatf_department");
+
+  trainingType = await DBAction.getTableData("iatf_trainingtype");
+  nomination = await DBAction.getTableData("iatf_trainingnomination");
+  trainingDepartment = await DBAction.getTableData(
+    "iatf_trainingtype_department"
+  );
+
+  trainer = await DBAction.getTableData("iatf_trainer");
+  attendees = await DBAction.getTableData("iatf_trainingattendance");
+
+  attendence = await DBAction.getTableData("iatf_trainingattendance");
+  schedule = await DBAction.getTableData("iatf_trainingschedule");
+
+  data = {
+    training: trainingType,
+    department: department,
+    links: {},
+    revlinks: {},
+    linkWemp: {},
+    trainingCount: {},
+    departmentCount: {},
+    departmentCount2: {},
+    employeebyTraining: {},
+    employeebyDept: {},
+    trainer: trainer,
+    schedule: schedule,
+    employees: employees,
+    designation: designation,
+    nominationtable: nomination,
+    empunderTrain: 0,
+    trainingBySchedules: {},
+    trainingBySchedules2: {},
+    trainingAttendenceEmp: {},
+    trainingDeptAttendence: {},
+    deptSpecificAttendence: {},
+    nominationByDateTraining: {},
+    DbarGF: {},
+    DbarGF2: {},
+    filter: {
+      training: trainingType,
+      department: department,
+    },
+  };
+
+  // Process data relationships (same logic as main endpoint)
+  trainingType.forEach((element) => {
+    data.nominationByDateTraining[element.id] = {};
+    data.trainingBySchedules[element.id] = [];
+    data.trainingBySchedules2[element.id] = [];
+  });
+
+  // Initialize employeebyTraining for each schedule
+  schedule.forEach((element) => {
+    data.employeebyTraining[element.id] = [];
+  });
+
+  // Create a new processed schedule array for IATF
+  let processedScheduleIATF = [];
+  
+  schedule.forEach((element) => {
+    let ele = DBAction.clone(element);
+    
+    // Keep created_at for timestamp display
+    const createdAtTimestamp = ele["created_at"];
+    
+    // Get training name BEFORE deleting name_id
+    const trainingData = DBAction.getDataById(trainingType, element.name_id);
+    const trainingName = trainingData ? trainingData.name : "Unknown Training";
+    
+    delete ele["created_at"];
+    delete ele["updated_at"];
+    // name_id will be kept for frontend
+    
+    // Safely get trainer name
+    const trainerData = ele["trainer_id"] ? DBAction.getDataById(trainer, ele["trainer_id"]) : null;
+    ele.TrainerName = trainerData ? trainerData.name : "N/A";
+    delete ele["trainer_id"];
+    
+    // Add training name to schedule object for frontend
+    ele.training_name = trainingName;
+    // Keep name_id for frontend lookups
+    ele.name_id = element.name_id;
+    
+    // Fix venue field - use training_area if venue is empty
+    if (!ele.venue || ele.venue.trim() === '') {
+      if (ele.training_area && ele.training_area.trim() !== '') {
+        ele.venue = ele.training_area;
+      } else if (ele.tp_code && ele.tp_code.trim() !== '') {
+        ele.venue = ele.tp_code;
+      } else {
+        ele.venue = "N/A";
+      }
+    }
+    
+    // Add to processed schedule array
+    processedScheduleIATF.push(ele);
+
+    let ele2 = {};
+    ele2["id"] = ele.id;
+    
+    // Get schedule code from venue field (with CODE: prefix handling)
+    let scheduleCode;
+    if (ele.venue && ele.venue.startsWith('CODE:')) {
+      scheduleCode = ele.venue.replace('CODE:', '');
+    } else if (ele.venue && ele.venue.trim() !== '') {
+      scheduleCode = ele.venue;
+    } else if (ele.tp_code && ele.tp_code.trim() !== '') {
+      scheduleCode = ele.tp_code;
+    } else {
+      scheduleCode = `Code-${ele.id}`;
+    }
+    
+    // Format timestamp from created_at
+    let timestamp = '';
+    if (createdAtTimestamp) {
+      const date = new Date(createdAtTimestamp);
+      timestamp = date.toISOString().substring(0, 19).replace('T', ' ');
+    } else {
+      timestamp = ele.from_date.substring(0, 10);
+    }
+    
+    // Format: Schedule Code -> Timestamp
+    ele2["name"] = scheduleCode + " -> " + timestamp;
+    console.log(ele2);
+    // Safety check: Only push if the training type exists
+    if (data.trainingBySchedules[element.name_id] && data.trainingBySchedules2[element.name_id]) {
+      data.trainingBySchedules[element.name_id].push(ele);
+      data.trainingBySchedules2[element.name_id].push(ele2);
+      data.nominationByDateTraining[element.name_id][element.id] = [];
+    } else {
+      console.warn(`Schedule ${element.id} references non-existent training ${element.name_id}`);
+    }
+  });
+
+  // Replace the raw schedule data with processed schedule data
+  data.schedule = processedScheduleIATF;
+
+  nomination.forEach((element) => {
+    let scheduleItem = schedule.filter((ele) => ele.id == element.training_id)[0];
+    let training_id = scheduleItem ? scheduleItem.name_id : null;
+    if (training_id && data.nominationByDateTraining[training_id] && data.nominationByDateTraining[training_id][element.training_id]) {
+      data.nominationByDateTraining[training_id][element.training_id].push(
+        element.employee_id
+      );
+    }
+  });
+
+  trainingDepartment.forEach((element) => {
+    if (data.links[element.trainingtype_id]) {
+      data.links[element.trainingtype_id].push(element.department_id);
+    } else {
+      data.links[element.trainingtype_id] = [element.department_id];
+    }
+  });
+
+  trainingDepartment.forEach((element) => {
+    if (data.revlinks[element.department_id]) {
+      data.revlinks[element.department_id].push(element.trainingtype_id);
+    } else {
+      data.revlinks[element.department_id] = [element.trainingtype_id];
+    }
+  });
+
+  // Calculate training counts and employee statistics
+  nomination.forEach((element) => {
+    if (data.trainingCount[element.training_id]) {
+      data.trainingCount[element.training_id] += 1;
+    } else {
+      data.trainingCount[element.training_id] = 1;
+    }
+  });
+
+  employees.forEach((element) => {
+    if (data.departmentCount2[element.department_id]) {
+      data.departmentCount2[element.department_id] += 1;
+    } else {
+      data.departmentCount2[element.department_id] = 1;
+    }
+  });
+
+  // Process employee data with department and designation names
+  employees.forEach((element) => {
+    if (data.employeebyDept[element.department_id]) {
+      let k = DBAction.clone(element);
+      k.training = [];
+      delete k["created_at"];
+      delete k["updated_at"];
+      k["department_name"] = DBAction.getDataById(
+        department,
+        element.department_id
+      )?.name || "Unknown";
+      delete k["department_id"];
+      k["designation_name"] = DBAction.getDataById(
+        designation,
+        k["designation_id"]
+      )?.name || "Unknown";
+      delete k["designation_id"];
+      data.employeebyDept[element.department_id].push(k);
+    } else {
+      let k = DBAction.clone(element);
+      k.training = [];
+      delete k["created_at"];
+      delete k["updated_at"];
+      k["department_name"] = DBAction.getDataById(
+        department,
+        element.department_id
+      )?.name || "Unknown";
+      delete k["department_id"];
+      k["designation_name"] = DBAction.getDataById(
+        designation,
+        k["designation_id"]
+      )?.name || "Unknown";
+      delete k["designation_id"];
+      data.employeebyDept[element.department_id] = [k];
+    }
+  });
+
+  // Process employee nominations to track which trainings each employee has
+  nomination.forEach((element) => {
+    let scheduleItem = schedule.filter((ele) => ele.id == element.training_id)[0];
+    let trainingId = scheduleItem ? scheduleItem.name_id : null;
+    if (trainingId && data.employeebyTraining[element.training_id] != null) {
+      let k = DBAction.getDataById(employees, element.employee_id);
+      if (k && data.employeebyDept[k.department_id]) {
+        let empInDept = data.employeebyDept[k.department_id].filter((ele) => ele.id == k.id)[0];
+        if (empInDept) {
+          empInDept.training.push(trainingId);
+        }
+        data.employeebyTraining[element.training_id].push(k);
+      }
+    } else if (trainingId) {
+      let k = DBAction.getDataById(employees, element.employee_id);
+      if (k && data.employeebyDept[k.department_id]) {
+        let empInDept = data.employeebyDept[k.department_id].filter((ele) => ele.id == k.id)[0];
+        if (empInDept) {
+          empInDept.training.push(trainingId);
+        }
+        data.employeebyTraining[element.training_id] = [k];
+      }
+    }
+  });
+
+  // Calculate employees trained count
+  Object.keys(data.employeebyDept).forEach((key) => {
+    data.employeebyDept[key].forEach((ele) => {
+      if (ele.training.length != 0) {
+        data.empunderTrain += 1;
+        if (data.departmentCount[key] != null) {
+          data.departmentCount[key] += 1;
+        } else {
+          data.departmentCount[key] = 1;
+        }
+      }
+    });
+  });
+
+  // Add attendance processing (missing from IATF endpoint)
+  schedule.forEach((element) => {
+    let nominated = nomination.filter((ele) => ele.training_id == element.id);
+    let out = [];
+    
+    console.log(`IATF Backend - Schedule ${element.id}: Found ${nominated.length} nominations`);
+    console.log(`IATF Backend - Schedule ${element.id}: Total attendees records: ${attendees.length}`);
+    
+    nominated.forEach((nomin) => {
+      let el = DBAction.clone(nomin);
+      let attendanceRecord = attendees.filter(
+        (ele) =>
+          ele.training_id == element.id &&
+          ele.employee_id == nomin.employee_id
+      );
+      
+      console.log(`IATF Backend - Schedule ${element.id}, Employee ${nomin.employee_id}: Found ${attendanceRecord.length} attendance records`);
+      
+      if (attendanceRecord.length == 0) {
+        el.attended = false;
+      } else {
+        el.attended = true;
+      }
+      out.push(el);
+    });
+    
+    console.log(`IATF Backend - Schedule ${element.id}: Final attendance data: ${out.length} records`);
+    data.trainingAttendenceEmp[element.id] = out;
+  });
+
+  res.send(data);
+  res.end();
+});
+
+// IATF Department Management
+router.post("/iatf/addDept", async (req, res) => {
+  let status = await DBAction.addToTable("iatf_department", req.body, [
+    "head",
+    "name",
+  ]);
+  if (status === "Data Insertion Successfull") {
+    res.status(200).json({ status: "success", message: status });
+  } else {
+    res.status(400).json({ status: "error", message: status });
+  }
+});
+
+router.post("/iatf/editDept", async (req, res) => {
+  let status = await DBAction.editFromTable("iatf_department", req.body);
+  res.send(status);
+});
+
+router.post("/iatf/delDept", async (req, res) => {
+  let status = await DBAction.deleteFromTable(
+    "iatf_department",
+    req.body.id
+  );
+  res.send(status);
+});
+
+// IATF Training Management
+router.post("/iatf/addTraining", async (req, res) => {
+  console.log("=== IATF addTraining START ===");
+  console.log("IATF addTraining - Received data:", req.body);
+  
+  try {
+    let depts = JSON.parse(JSON.stringify(req.body.depts));
+    console.log("IATF addTraining - Extracted departments:", depts);
+    delete req.body["depts"];
+    
+    // Set system type for IATF and remove system_type field
+    // Override the type field regardless of what the frontend sends
+    req.body.type = 'iat'; // Always 'iat' for IATF system
+    delete req.body.system_type; // Remove system_type field
+    console.log("IATF addTraining - Final req.body before DB insert:", req.body);
+    console.log("IATF addTraining - req.body keys:", Object.keys(req.body));
+    console.log("IATF addTraining - req.body.system_type:", req.body.system_type);
+    
+    let status = await DBAction.addToTable("iatf_trainingtype", req.body, [
+      "description",
+      "name",
+      "type",
+    ]);
+    console.log("IATF addTraining - DB insert status:", status);
+    if (status != "Data Insertion Successfull") {
+      console.log("IATF addTraining - DB insert failed:", status);
+      res.status(400).json({ status: "error", message: status });
+      return;
+    }
+    console.log("IATF addTraining - DB insert successful, getting training ID...");
+    
+    let id = await DBAction.getIDbyField(
+      "iatf_trainingtype",
+      "name",
+      req.body.name
+    );
+    console.log("IATF addTraining - Got training ID:", id);
+    
+    console.log("IATF addTraining - Adding department links...");
+    for (el in depts) {
+      console.log(`IATF addTraining - Adding department ${depts[el]} to training ${id}`);
+      status = await DBAction.addToTable(
+        "iatf_trainingtype_department",
+        { trainingtype_id: id, department_id: depts[el] },
+        ["trainingtype_id", "department_id"]
+      );
+      if (status != "Data Insertion Successfull") {
+        console.log("IATF addTraining - Department link failed:", status);
+        res.status(400).json({ status: "error", message: status });
+        return;
+      }
+    }
+    console.log("IATF addTraining - All department links added successfully");
+    res.status(200).json({ status: "success", message: status });
+  } catch (error) {
+    console.log("IATF addTraining - ERROR:", error);
+    res.status(500).json({ status: "error", message: "Error: " + error.message });
+  }
+  console.log("=== IATF addTraining END ===");
+});
+
+router.post("/iatf/editTraining", async (req, res) => {
+  let depts = JSON.parse(JSON.stringify(req.body.depts));
+  delete req.body["depts"];
+  delete req.body["system_type"]; // Remove system_type if present
+  let id = req.body.id;
+  let status = await DBAction.editFromTable("iatf_trainingtype", req.body);
+  if (status != "Data Insertion Successfull") {
+    res.send(status);
+    return;
+  }
+  status = await DBAction.DeleteDatabyField(
+    "iatf_trainingtype_department",
+    "trainingtype_id",
+    id
+  );
+  if (status != "data deleted successfully") {
+    res.send("Error Editing Data");
+    return;
+  }
+  for (el in depts) {
+    status = await DBAction.addToTable(
+      "iatf_trainingtype_department",
+      { trainingtype_id: id, department_id: depts[el] },
+      ["trainingtype_id", "department_id"]
+    );
+    if (status != "Data Insertion Successfull") {
+      res.send(status);
+      return;
+    }
+  }
+  res.send(status);
+});
+
+router.post("/iatf/delTraining", async (req, res) => {
+  let id = req.body.id;
+  let status = await DBAction.DeleteDatabyField(
+    "iatf_trainingtype_department",
+    "trainingtype_id",
+    id
+  );
+  status = await DBAction.deleteFromTable("iatf_trainingtype", req.body.id);
+  res.send(status);
+});
+
+// IATF Employee Management
+router.post("/iatf/addEmployee", async (req, res) => {
+  let status = await DBAction.addToTable("iatf_employee", req.body, [
+    "emp_id",
+    "name",
+    "designation_id",
+    "department_id",
+  ]);
+  if (status === "Data Insertion Successfull") {
+    res.status(200).json({ status: "success", message: status });
+  } else {
+    res.status(400).json({ status: "error", message: status });
+  }
+});
+
+router.post("/iatf/editEmployee", async (req, res) => {
+  let status = await DBAction.editFromTable("iatf_employee", req.body);
+  res.send(status);
+});
+
+router.post("/iatf/delEmployee", async (req, res) => {
+  let status = await DBAction.deleteFromTable("iatf_employee", req.body.id);
+  res.send(status);
+});
+
+// IATF Designation Management
+router.post("/iatf/addDsgn", async (req, res) => {
+  let status = await DBAction.addToTable("iatf_designation", req.body, [
+    "name",
+  ]);
+  if (status === "Data Insertion Successfull") {
+    res.status(200).json({ status: "success", message: status });
+  } else {
+    res.status(400).json({ status: "error", message: status });
+  }
+});
+
+router.post("/iatf/editDsgn", async (req, res) => {
+  let status = await DBAction.editFromTable("iatf_designation", req.body);
+  res.send(status);
+});
+
+router.post("/iatf/delDsgn", async (req, res) => {
+  let status = await DBAction.deleteFromTable(
+    "iatf_designation",
+    req.body.id
+  );
+  res.send(status);
+});
+
+// IATF Trainer Management
+router.post("/iatf/addTrainer", async (req, res) => {
+  let status = await DBAction.addToTable("iatf_trainer", req.body, [
+    "name",
+    "expertise",
+    "designation_id",
+    "category",
+  ]);
+  if (status === "Data Insertion Successfull") {
+    res.status(200).json({ status: "success", message: status });
+  } else {
+    res.status(400).json({ status: "error", message: status });
+  }
+});
+
+router.post("/iatf/editTrainer", async (req, res) => {
+  let status = await DBAction.editFromTable("iatf_trainer", req.body);
+  res.send(status);
+});
+
+router.post("/iatf/delTrainer", async (req, res) => {
+  let status = await DBAction.deleteFromTable("iatf_trainer", req.body.id);
+  res.send(status);
+});
+
+// IATF Schedule Management
+router.post("/iatf/addSchedule", async (req, res) => {
+  function addDaysToDate(dateStr, days) {
+    let date2 = new Date(
+      new Date(dateStr).getTime() + days * 24 * 60 * 60 * 1000
+    );
+    return date2.toISOString().split("T")[0];
+  }
+  req.body["to_date"] = addDaysToDate(
+    req.body.from_date,
+    req.body.duration - 1
+  );
+  
+  // Store tp_code in venue field for IATF table with prefix
+  if (req.body.tp_code) {
+    req.body.venue = `CODE:${req.body.tp_code}`; // Store schedule code with prefix
+    // Keep training_area field for proper display
+    if (!req.body.training_area) {
+      req.body.training_area = req.body.tp_code; // Use tp_code as training_area if not provided
+    }
+    delete req.body.tp_code;
+  } else if (req.body.training_area) {
+    req.body.venue = req.body.training_area;
+  } else {
+    req.body.training_area = "TRAINING HALL"; // Default training area
+  }
+  
+  let status = await DBAction.addToTable(
+    "iatf_trainingschedule",
+    req.body,
+    ["name_id", "trainer_id", "duration", "from_date", "to_date", "venue", "training_area"]
+  );
+  
+  if (status === "Data Insertion Successfull") {
+    res.json({ status: "success", message: "Schedule added successfully" });
+  } else {
+    res.status(400).json({ status: "error", message: status });
+  }
+});
+
+router.post("/iatf/editSchedule", async (req, res) => {
+  function addDaysToDate(dateStr, days) {
+    let date2 = new Date(
+      new Date(dateStr).getTime() + days * 24 * 60 * 60 * 1000
+    );
+    return date2.toISOString().split("T")[0];
+  }
+  // Store tp_code in venue field for IATF table with prefix
+  if (req.body.tp_code) {
+    req.body.venue = `CODE:${req.body.tp_code}`; // Store schedule code with prefix
+    delete req.body.tp_code;
+  }
+  req.body["to_date"] = addDaysToDate(
+    req.body.from_date,
+    req.body.duration - 1
+  );
+  let status = await DBAction.editFromTable(
+    "iatf_trainingschedule",
+    req.body
+  );
+  res.send(status);
+});
+
+router.post("/iatf/delSchedule", async (req, res) => {
+  let status = await DBAction.deleteFromTable(
+    "iatf_trainingschedule",
+    req.body.id
+  );
+  res.send(status);
+});
+
+// IATF Nomination Management
+router.post("/iatf/addNomination", async (req, res) => {
+  try {
+    console.log("=== IATF addNomination START ===");
+    console.log("IATF addNomination - Received data:", req.body);
+    console.log("IATF addNomination - name_id:", req.body.name_id);
+    console.log("IATF addNomination - id:", req.body.id);
+    
+    // Check if name_id exists and is an array
+    if (!req.body.name_id || !Array.isArray(req.body.name_id) || req.body.name_id.length === 0) {
+      console.log("IATF addNomination - No employees selected");
+      res.status(400).json({ status: "error", message: "Please select at least one employee" });
+      return;
+    }
+    
+    DBAction.DeleteDatabyField(
+      "iatf_trainingnomination",
+      "training_id",
+      req.body.id
+    );
+    let status;
+
+    // Remove duplicates and convert to consistent format
+    const uniqueEmployeeIds = [...new Set(req.body.name_id.map(id => String(id)))];
+    console.log("IATF addNomination - Unique employee IDs:", uniqueEmployeeIds);
+    
+    for (let e in uniqueEmployeeIds) {
+      let ele = uniqueEmployeeIds[e];
+      let k = {};
+      k["employee_id"] = ele;
+      k["training_id"] = req.body.id;
+      console.log("IATF addNomination - Adding nomination:", k);
+      status = await DBAction.addToTable("iatf_trainingnomination", k, ["employee_id", "training_id"]);
+    }
+    
+    console.log("IATF addNomination - Final status:", status);
+    if (status === "Data Insertion Successfull") {
+      res.status(200).json({ status: "success", message: status });
+    } else {
+      res.status(400).json({ status: "error", message: status });
+    }
+  } catch (error) {
+    console.log("IATF addNomination - ERROR:", error);
+    res.status(500).json({ status: "error", message: "Error: " + error.message });
+  }
+  console.log("=== IATF addNomination END ===");
+});
+
+// IATF Attendance Management
+router.post("/iatf/addAttendance", async (req, res) => {
+  try {
+    console.log("=== IATF addAttendance START ===");
+    console.log("IATF addAttendance - Received data:", req.body);
+    console.log("IATF addAttendance - name_id:", req.body.name_id);
+    console.log("IATF addAttendance - id:", req.body.id);
+    console.log("IATF addAttendance - attended_days:", req.body.attended_days);
+    
+    // Check if employees are selected
+    if (!req.body.name_id || !Array.isArray(req.body.name_id) || req.body.name_id.length === 0) {
+      console.log("IATF addAttendance - No employees selected");
+      res.status(400).json({ status: "error", message: "Please select at least one employee" });
+      return;
+    }
+
+    let status;
+    for (let e in req.body.name_id) {
+      let ele = req.body.name_id[e];
+      console.log("IATF addAttendance - Processing employee:", ele);
+      
+      DBAction.DeleteDatabyFields(
+        "iatf_trainingattendance",
+        "training_id",
+        req.body.id,
+        "employee_id",
+        ele
+      );
+
+      let k = {};
+      k["employee_id"] = ele;
+      k["training_id"] = req.body.id;
+      k["attended_days"] = req.body.attended_days;
+      console.log("IATF addAttendance - Adding attendance:", k);
+      status = await DBAction.addToTable("iatf_trainingattendance", k, ["employee_id", "training_id", "attended_days"]);
+    }
+    
+    console.log("IATF addAttendance - Final status:", status);
+    if (status === "Data Insertion Successfull") {
+      res.status(200).json({ status: "success", message: "Attendance recorded successfully" });
+    } else {
+      res.status(400).json({ status: "error", message: status });
+    }
+  } catch (error) {
+    console.log("IATF addAttendance - ERROR:", error);
+    res.status(500).json({ status: "error", message: "Error: " + error.message });
+  }
+  console.log("=== IATF addAttendance END ===");
+});
+
+// IATF File Upload
+router.post(
+  "/iatf/file/:name",
+  async (req, res, next) => {
+    req.filename = req.params.name;
+    next();
+  },
+  upload.single("file"),
+  async (req, res) => {
+    if (!req.file) {
+      return res.status(400).send("No file uploaded.");
+    }
+    res.send(`File uploaded as ${req.file.filename}`);
+  }
+);
+
+// Debug endpoint to list all files in uploads directory
+router.get("/list-uploads", async (req, res) => {
+  try {
+    const fs = require('fs');
+    const path = require('path');
+    const uploadsPath = path.join(__dirname, 'uploads');
+    
+    fs.readdir(uploadsPath, (err, files) => {
+      if (err) {
+        return res.status(500).json({ error: 'Unable to scan directory', details: err.message });
+      }
+      
+      // Filter and format file list
+      const fileList = files.map(file => ({
+        filename: file,
+        encodedFilename: encodeURIComponent(file),
+        url: `/uploads/${encodeURIComponent(file)}`,
+        directUrl: `/uploads/${file}`
+      }));
+      
+      res.json({
+        totalFiles: files.length,
+        files: fileList
+      });
+    });
+  } catch (error) {
+    res.status(500).json({ error: 'Server error', details: error.message });
+  }
+});
+
+// Check if specific file exists
+router.get("/check-file/:filename", async (req, res) => {
+  try {
+    const fs = require('fs');
+    const path = require('path');
+    const filename = req.params.filename;
+    const filePath = path.join(__dirname, 'uploads', filename);
+    
+    fs.access(filePath, fs.constants.F_OK, (err) => {
+      if (err) {
+        return res.json({
+          exists: false,
+          filename: filename,
+          message: 'File not found',
+          encodedUrl: `/uploads/${encodeURIComponent(filename)}`,
+          directUrl: `/uploads/${filename}`
+        });
+      }
+      
+      res.json({
+        exists: true,
+        filename: filename,
+        message: 'File exists',
+        encodedUrl: `/uploads/${encodeURIComponent(filename)}`,
+        directUrl: `/uploads/${filename}`,
+        accessUrl: `http://localhost:8000/uploads/${encodeURIComponent(filename)}`
+      });
+    });
+  } catch (error) {
+    res.status(500).json({ error: 'Server error', details: error.message });
+  }
+});
 
 module.exports = router;

@@ -1,5 +1,6 @@
 import React from "react";
 import "../Styles/table.css";
+import { API_BASE_URL } from "../config";
 const ScheduleTable = (props) => {
   let clone = (data) => {
     return JSON.parse(JSON.stringify(data));
@@ -14,7 +15,12 @@ const ScheduleTable = (props) => {
     delete cl.name_id;
     delete cl.trainer_id;
     delete cl.updated_at;
-    delete data.push(cl);
+    data.push(cl);
+  });
+  
+  // Sort data by from_date in descending order (latest to oldest)
+  data.sort((a, b) => {
+    return new Date(b.from_date) - new Date(a.from_date);
   });
 
   let columnHeaders;
@@ -22,8 +28,10 @@ const ScheduleTable = (props) => {
     columnHeaders = ["No Data Available"];
   } else {
     columnHeaders = Object.keys(data[0]);
+    // Remove attendance_details and attendance_summary from display (they're used internally)
+    columnHeaders = columnHeaders.filter(header => header !== 'attendance_details' && header !== 'attendance_summary');
     columnHeaders.push("Content");
-    columnHeaders.push("Attendence");
+    columnHeaders.push("Attendance");
     columnHeaders.push("Feedback");
   }
 
@@ -38,10 +46,10 @@ const ScheduleTable = (props) => {
           </tr>
         </thead>
         <tbody style={{ backgroundColor: "white" }}>
-          {data.map((element) => {
+          {data.map((element, index) => {
             let trainingData = element;
             return (
-              <tr>
+              <tr key={`schedule-${element.id || index}`}>
                 {columnHeaders.map((header) => (
                   <>
                     <td>
@@ -56,7 +64,53 @@ const ScheduleTable = (props) => {
                         >
                           Click here
                         </a>
-                      ) : header === "Content" ? <a target="_blank" href={"http://" + window.location.hostname + ":8001/uploads/"+trainingData["id"]+"f@j"+"Content.pdf"}>Click Me</a> : header === "Attendence" ? <a target="_blank" href={"http://" + window.location.hostname + ":8001/uploads/"+trainingData["id"]+"f@j"+"Attendence.pdf"}>Click Me</a> : header === "Feedback" ? <a  target="_blank" href={"http://" + window.location.hostname + ":8001/uploads/"+trainingData["id"]+"f@j"+"Feedback.pdf"}>Click Me</a> : (
+                      ) : header === "Content" ? (
+                        <a 
+                          target="_blank" 
+                          href={`${API_BASE_URL}/uploads/${trainingData["id"]}f@jContent.pdf`}
+                          onClick={(e) => {
+                            // Let the browser handle the 404 naturally
+                            // Users will see a browser error page if file doesn't exist
+                          }}
+                        >
+                          Click Me
+                        </a>
+                      ) : header === "Attendance" ? (
+                        <a 
+                          target="_blank" 
+                          href={`${API_BASE_URL}/uploads/${trainingData["id"]}f@jAttendence.pdf`}
+                          onClick={(e) => {
+                            // Let the browser handle the 404 naturally
+                            // Users will see a browser error page if file doesn't exist
+                          }}
+                        >
+                          Click Me
+                        </a>
+                      ) : header === "Feedback" ? (
+                        <a 
+                          target="_blank" 
+                          href={`${API_BASE_URL}/uploads/${trainingData["id"]}f@jFeedback.pdf`}
+                          onClick={(e) => {
+                            // Let the browser handle the 404 naturally
+                            // Users will see a browser error page if file doesn't exist
+                          }}
+                        >
+                          Click Me
+                        </a>
+                      ) : header === "system" ? (
+                        <span style={{ 
+                          color: trainingData[header] === 'IATF' ? '#2196F3' : '#4CAF50',
+                          fontWeight: 'bold',
+                          backgroundColor: trainingData[header] === 'IATF' ? '#E3F2FD' : '#E8F5E8',
+                          padding: '2px 8px',
+                          borderRadius: '4px'
+                        }}>
+                          {(() => {
+                            console.log(`ScheduleTable - Schedule ${trainingData.id} system value:`, trainingData[header]);
+                            return trainingData[header] || 'Unknown';
+                          })()}
+                        </span>
+                      ) : (
                         trainingData[header]
                       )}
                     </td>

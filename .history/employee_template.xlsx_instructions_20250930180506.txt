@@ -1,0 +1,66 @@
+===========================================
+EMPLOYEE EXCEL UPLOAD - INSTRUCTIONS
+===========================================
+
+REQUIRED COLUMNS (EXACT NAMES):
+1. emp_id       - Employee ID number
+2. name         - Employee full name
+3. department   - Department name
+4. designation  - Designation name
+
+EXAMPLE FORMAT:
+┌──────────┬───────────────┬─────────────────┬──────────────────┐
+│ emp_id   │ name          │ department      │ designation      │
+├──────────┼───────────────┼─────────────────┼──────────────────┤
+│ EMP001   │ John Doe      │ HR Department   │ Manager          │
+│ EMP002   │ Jane Smith    │ IT Department   │ Developer        │
+│ EMP003   │ Bob Johnson   │ Safety Dept     │ Safety Officer   │
+└──────────┴───────────────┴─────────────────┴──────────────────┘
+
+✨ NEW FEATURE - AUTO-CREATE:
+- If a department doesn't exist, it will be AUTOMATICALLY created!
+- If a designation doesn't exist, it will be AUTOMATICALLY created!
+- No need to pre-create departments/designations before upload
+- You'll see a summary of newly created items after upload
+
+IMPORTANT NOTES:
+- Names are case-insensitive (e.g., "hr department" = "HR Department")
+- Extra spaces are trimmed automatically
+- Empty rows are skipped
+- Rows with missing emp_id or name are skipped
+- Duplicate departments/designations are automatically detected
+
+HOW IT WORKS:
+1. System checks if department exists
+   - If YES: Uses existing department
+   - If NO: Creates new department automatically
+2. System checks if designation exists
+   - If YES: Uses existing designation
+   - If NO: Creates new designation automatically
+3. Employee is created with correct references
+
+UPLOAD PROCESS:
+1. Prepare your Excel file with the 4 required columns
+2. Save as .xlsx or .xls format
+3. Click "Choose File" and select your Excel
+4. You'll see "✓ File loaded: X rows found"
+5. Click "Upload Excel"
+6. Wait for completion message
+7. Check the status for:
+   - Number of employees added
+   - Any errors that occurred
+   - List of new departments created
+   - List of new designations created
+
+EXAMPLE SUCCESS MESSAGE:
+✓ All 25 employees added successfully!
+
+✨ New Departments Created:
+- Quality Assurance
+- Research & Development
+
+✨ New Designations Created:
+- QA Engineer
+- Research Analyst
+
+==========================================

@@ -1,24 +1,23 @@
 import React from "react";
 import "../Styles/nav.css";
-import logo from "../images/logo.jpeg";
 
-import { Link, Redirect } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 const Navbar = () => {
   return (
     <div>
       <nav>
-        <label class="logo" style={{ letterSpacing: "3px" }}>
+        <label className="logo" style={{ letterSpacing: "3px" }}>
           T MAP
         </label>
         <ul className="nav-menu">
           <li>
             <Link className="a" to="/">
-              Home
+              IATF
             </Link>
           </li>
           <li className="drpliup">
-            <Link className="a repbtn" to="filter">
-              Reports
+            <Link className="a repbtn" to="/filter">
+              REPORTS
             </Link>
             <ul className="drpdown">
               <li>
@@ -36,6 +35,11 @@ const Navbar = () => {
           <li>
             <Link className="a" to="/data-entry">
               ADD DATA
+            </Link>
+          </li>
+          <li>
+            <Link className="a" to="/eohs">
+              EOHS
             </Link>
           </li>
         </ul>

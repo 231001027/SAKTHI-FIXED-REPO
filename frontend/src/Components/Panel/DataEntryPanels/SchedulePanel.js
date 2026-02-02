@@ -5,7 +5,7 @@ import TextInput from "../../form/inputs/TextInput";
 import DataOptionPanel from "./DataOptionPanel";
 
 const SchedulePanel = (props) => {
-  let [currentEdit, setCurrentEdit] = useState(props.data.schedule[0]);
+  let [currentEdit, setCurrentEdit] = useState(props.data.schedule.length > 0 ? props.data.schedule[0] : null);
 
   let [currentTraining, setCurrentTraining] = useState(
     props.data.schedule.length != 0
@@ -27,13 +27,42 @@ const SchedulePanel = (props) => {
     if (currentEdit) {
       if (!("name" in currentEdit)) {
         let k = JSON.parse(JSON.stringify(currentEdit));
-        k["name"] = k["tp_code"];
+        // Check if venue contains a schedule code (prefixed with CODE:)
+        if (k.venue && k.venue.startsWith('CODE:')) {
+          const scheduleCode = k.venue.replace('CODE:', '');
+          k["name"] = scheduleCode;
+          k["tp_code"] = scheduleCode;
+        } else if (k.venue && k.venue.trim() !== '') {
+          // For existing data with venue names, use venue as display name
+          k["name"] = k.venue;
+          k["tp_code"] = k.venue;
+        } else {
+          // Fallback to generated code for empty venue
+          k["name"] = `Code-${k.id}`;
+          k["tp_code"] = `Code-${k.id}`;
+        }
         setCurrentEdit(k);
       }
       scheduleMap = props.data.schedule.map((ele) => {
         let k = JSON.parse(JSON.stringify(ele));
-        k["name"] = k["tp_code"];
+        // Check if venue contains a schedule code (prefixed with CODE:)
+        if (ele.venue && ele.venue.startsWith('CODE:')) {
+          const scheduleCode = ele.venue.replace('CODE:', '');
+          k["name"] = scheduleCode;
+          k["tp_code"] = scheduleCode;
+        } else if (ele.venue && ele.venue.trim() !== '') {
+          // For existing data with venue names, use venue as display name
+          k["name"] = ele.venue;
+          k["tp_code"] = ele.venue;
+        } else {
+          // Fallback to generated code for empty venue
+          k["name"] = `Code-${ele.id}`;
+          k["tp_code"] = `Code-${ele.id}`;
+        }
         return k;
+      }).sort((a, b) => {
+        // Sort by from_date in descending order (latest to oldest)
+        return new Date(b.from_date) - new Date(a.from_date);
       });
       if (currentEdit.name_id != currentTraining.id) {
         let data = scheduleMap.filter((ele) => {
@@ -59,15 +88,23 @@ const SchedulePanel = (props) => {
     <DataOptionPanel dataLabel="Schedule">
       <FormContainer
         dataHandler={props.dataHandler}
-        action="addSchedule"
-        key={Math.floor(Math.random() * 10000)}
+        action="addSchedule" 
+        apiPrefix={props.apiPrefix || '/eohs'}
       >
-        <TextInput label="Schedule Code" name="tp_code"></TextInput>
+        <TextInput label="Schedule Code" name="tp_code" placeholder="Enter schedule code (e.g., NIGHT)"></TextInput>
         <SingleOptionInput
           label="Training Type"
           name="name_id"
-          value={currentTraining.id}
-          options={props.data.training}
+          value={currentTraining?.id || ''}
+          options={props.data.training?.map(training => ({
+            id: training.id,
+            name: training.name,
+            description: training.description,
+            type: training.type
+          })) || []}
+          editChange={(selectedTraining) => {
+            setCurrentTraining(selectedTraining);
+          }}
         ></SingleOptionInput>
         <TextInput type="number" label="Duration" name="duration"></TextInput>
         <TextInput type="date" label="Start Date" name="from_date"></TextInput>
@@ -82,14 +119,25 @@ const SchedulePanel = (props) => {
       {props.data.schedule.length != 0 && currentEdit ? (
         <FormContainer
           dataHandler={props.dataHandler}
-          action="editSchedule"
-          key={Math.floor(Math.random() * 10000)}
-          additionalData={[{ name: "id", value: currentEdit.id }]}
+          action="editSchedule" 
+          apiPrefix={props.apiPrefix || '/eohs'}
+          key="editSchedule"
+          additionalData={currentEdit.id ? [{ name: "id", value: currentEdit.id }] : []}
         >
           <SingleOptionInput
             label="Training Type"
             name="name_id"
-            options={props.data.training}
+            options={props.data.training?.filter(training => {
+              // Only show trainings that have associated schedules
+              const hasSchedule = props.data.schedule && props.data.schedule.some(schedule => schedule.name_id === training.id);
+              console.log(`SchedulePanel - Training ${training.name} (ID: ${training.id}) has schedule:`, hasSchedule);
+              return hasSchedule;
+            }).map(training => ({
+              id: training.id,
+              name: training.name,
+              description: training.description,
+              type: training.type
+            })) || []}
             editChange={setCurrentTraining}
             value={currentTraining.id}
             selected={currentTraining.id}
@@ -135,14 +183,25 @@ const SchedulePanel = (props) => {
       {props.data.schedule.length != 0 && currentEdit ? (
         <FormContainer
           dataHandler={props.dataHandler}
-          action="delSchedule"
-          key={Math.floor(Math.random() * 10000)}
-          additionalData={[{ name: "id", value: currentEdit.id }]}
+          action="delSchedule" 
+          apiPrefix={props.apiPrefix || '/eohs'}
+          key="editSchedule"
+          additionalData={currentEdit.id ? [{ name: "id", value: currentEdit.id }] : []}
         >
           <SingleOptionInput
             label="Training Type"
             name="name_id"
-            options={props.data.training}
+            options={props.data.training?.filter(training => {
+              // Only show trainings that have associated schedules
+              const hasSchedule = props.data.schedule && props.data.schedule.some(schedule => schedule.name_id === training.id);
+              console.log(`SchedulePanel - Training ${training.name} (ID: ${training.id}) has schedule:`, hasSchedule);
+              return hasSchedule;
+            }).map(training => ({
+              id: training.id,
+              name: training.name,
+              description: training.description,
+              type: training.type
+            })) || []}
             editChange={setCurrentTraining}
             value={currentTraining.id}
             selected={currentTraining.id}

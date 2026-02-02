@@ -9,10 +9,13 @@ import "../Styles/Filter.css";
 import DataHandler from "../Utility/DataHandler";
 import ScheduleView from "../Components/ScheduleView";
 import calender from "../images/calender.png";
-import Navbar from "../Components/Navbar";
+import MainLayout from "../Components/MainLayout";
 import Additional_Filter from "./Additional_Filter";
 import DoubleBar from "../Components/graphs/DoubleBar";
 import DataEntry from "./DataEntry";
+import { API_BASE_URL } from "../config";
+import { EOHS } from "./EOHS";
+import { EOHSFilter } from "./EOHSFilter";
 import { BrowserRouter as Router, Switch, Route, Link } from "react-router-dom";
 
 export const Main = () => {
@@ -25,6 +28,7 @@ export const Main = () => {
   const [isSchedule, setSchedule] = useState(false);
 
   let [dataHandler, dhh] = useState(null);
+  const [refreshTrigger, setRefreshTrigger] = useState(0); // Add refresh trigger
 
   const handleOpenPopup = () => {
     setPopupOpen(true);
@@ -45,13 +49,19 @@ export const Main = () => {
   //"http://"+window.location.hostname+":8001"
 
   useEffect(() => {
+    console.log("Main.js - Fetching data (refresh trigger:", refreshTrigger, ")");
     axios
-      .get("http://" + window.location.hostname + ":8001")
+      .get(API_BASE_URL)
       .then((response) => {
+        console.log("Main.js - Data received, departments:", response.data.department?.length);
+        console.log("Main.js - Data received, employees:", response.data.employees?.length);
         dataH(response.data);
+      })
+      .catch((error) => {
+        console.error("Main.js - Error fetching data:", error);
       });
     dhh(new DataHandler(dataH));
-  }, []);
+  }, [refreshTrigger]); // Now depends on refreshTrigger
 
   const [fromDate, setFromDate] = useState("0001-01-01T18:30:00.000Z");
   const [toDate, setToDate] = useState(new Date().toISOString());
@@ -67,8 +77,7 @@ export const Main = () => {
   return (
     <>
       <Router>
-        <>
-          {!isExpanded && !isSchedule && <Navbar></Navbar>}
+        <MainLayout>
           <Switch>
             <Route exact path="/">
               <>
@@ -135,6 +144,7 @@ export const Main = () => {
               <Additional_Filter
                 data={data}
                 dataHandler={dataHandler}
+                onRefresh={() => setRefreshTrigger(prev => prev + 1)}
               ></Additional_Filter>
             </Route>
             <Route exact path="/filter-internal">
@@ -142,6 +152,7 @@ export const Main = () => {
                 data={data}
                 dataHandler={dataHandler}
                 type={"in"}
+                onRefresh={() => setRefreshTrigger(prev => prev + 1)}
               ></Additional_Filter>
             </Route>
             <Route exact path="/filter-external">
@@ -149,13 +160,32 @@ export const Main = () => {
                 data={data}
                 type={"ex"}
                 dataHandler={dataHandler}
+                onRefresh={() => setRefreshTrigger(prev => prev + 1)}
               ></Additional_Filter>
             </Route>
             <Route exact path="/data-entry">
-              <DataEntry data={data} dataHandler={dataHandler}></DataEntry>
+              <DataEntry data={data} dataHandler={dataHandler} />
+            </Route>
+            <Route exact path="/eohs-data-entry">
+              <DataEntry data={data} dataHandler={dataHandler} />
+            </Route>
+            <Route exact path="/eohs">
+              <EOHS />
+            </Route>
+            <Route exact path="/eohs/filter">
+              <EOHSFilter />
+            </Route>
+            <Route exact path="/eohs/filter-internal">
+              <EOHSFilter />
+            </Route>
+            <Route exact path="/eohs/filter-external">
+              <EOHSFilter />
+            </Route>
+            <Route exact path="/eohs/data-entry">
+              <DataEntry data={data} dataHandler={dataHandler} />
             </Route>
           </Switch>
-        </>
+        </MainLayout>
       </Router>
     </>
   );

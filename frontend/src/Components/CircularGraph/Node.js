@@ -1,11 +1,10 @@
 import { useState, useEffect } from "react";
-import logo from "../../images/logo.jpeg";
 
 export const Node = (props) => {
   let value = props.value;
   let x, y, x2, y2, x3, y3;
   let angle = props.angle;
-  if (props.angle != NaN) {
+  if (!isNaN(props.angle)) {
     if (props.angle > 90 && props.angle < 270) {
       angle += 180;
       angle %= 360;
@@ -70,7 +69,7 @@ export const Node = (props) => {
           </div>
         )}
       </div>
-      {props.angle != NaN && !(props.angle > 90 && props.angle < 270) ? (
+      {!isNaN(props.angle) && !(props.angle > 90 && props.angle < 270) ? (
         <div
           className="node-text"
           style={{
@@ -85,7 +84,7 @@ export const Node = (props) => {
         </div>
       ) : null}
 
-      {props.angle != NaN && props.angle > 90 && props.angle < 270 ? (
+      {!isNaN(props.angle) && props.angle > 90 && props.angle < 270 ? (
         <div
           className="node-text"
           style={{

@@ -1,4 +1,5 @@
 import axios from "axios";
+import { API_BASE_URL } from "../config";
 
 class DataHandler {
   constructor(dataHandler) {
@@ -91,7 +92,7 @@ class DataHandler {
   }
   async updateData() {
     axios
-      .get("http://" + window.location.hostname + ":8001")
+      .get(API_BASE_URL)
       .then((response) => {
         this.dataHandler(response.data);
         console.log(response.data);
