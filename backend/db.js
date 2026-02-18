@@ -44,50 +44,41 @@ class DBAction {
   }
 
   async createConn() {
-    try {
-      if (!this.pool) {
-        this.pool = await sql.connect(config);
-        this.connected = true;
-        console.log("✅ Connected to MS SQL Server!");
-        console.log(`   Database: ${config.database} on ${config.server}:${config.port}`);
+    const maxRetries = 5;
+    const retryDelayMs = 4000;
+
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        if (!this.pool) {
+          this.pool = await sql.connect(config);
+          this.connected = true;
+          console.log("✅ Connected to MS SQL Server!");
+          console.log(`   Database: ${config.database} on ${config.server}:${config.port}`);
+        }
+        return this.pool;
+      } catch (err) {
+        this.pool = null;
+        this.connected = false;
+        console.error(`❌ Database connection failed (attempt ${attempt}/${maxRetries}):`, err.message);
+
+        if (attempt < maxRetries) {
+          console.log(`   Retrying in ${retryDelayMs / 1000}s... (ensure Docker SQL Server is running: docker compose up -d)`);
+          await new Promise((r) => setTimeout(r, retryDelayMs));
+          continue;
+        }
+
+        if (err.code === "ECONNREFUSED" || err.message.includes("Could not connect")) {
+          console.log("⚠️  SQL Server not reachable. Start Docker: docker compose up -d");
+          console.log("   Then restart backend: node index.js");
+        } else if (err.code === "ELOGIN" || err.message.includes("Login failed")) {
+          console.log("⚠️  Check DB_USER / DB_PASSWORD in backend/.env");
+        } else if (err.code === "ETIMEOUT") {
+          console.log("⚠️  Connection timeout - is SQL Server up? (Docker can take ~30s to be ready)");
+        }
+        return null;
       }
-      return this.pool;
-    } catch (err) {
-      this.connected = false;
-      console.error("❌ Database connection failed:", err.message);
-      
-      // Provide helpful error messages
-      if (err.code === 'ECONNREFUSED' || err.message.includes('Could not connect')) {
-        console.log("⚠️  SQL Server is not running or not accessible");
-        console.log("");
-        console.log("Connection Options:");
-        console.log("  1. Local SQL Server:");
-        console.log("     - Make sure SQL Server is installed and running");
-        console.log("     - Check connection details in backend/.env");
-        console.log("     - Use DBeaver to test connection first");
-        console.log("");
-        console.log("  2. Azure SQL Database (Cloud - Recommended for macOS):");
-        console.log("     - Sign up: https://azure.microsoft.com/free/");
-        console.log("     - Create SQL Database resource");
-        console.log("     - Update backend/.env with Azure connection details");
-        console.log("");
-        console.log("  3. Remote SQL Server:");
-        console.log("     - Update DB_SERVER in backend/.env");
-        console.log("     - Set server IP/hostname");
-        console.log("");
-      } else if (err.code === 'ELOGIN' || err.message.includes('Login failed')) {
-        console.log("⚠️  Authentication failed - check username/password in backend/.env");
-        console.log("     Use DBeaver to verify your credentials work");
-      } else if (err.code === 'ETIMEOUT') {
-        console.log("⚠️  Connection timeout - check server address and port");
-      } else {
-        console.log("⚠️  Server will continue but database operations will fail");
-        console.log(`   Error code: ${err.code || 'N/A'}`);
-      }
-      
-      // Don't throw - allow server to continue running
-      return null;
     }
+    return null;
   }
 
   async ensureConnection() {
@@ -273,6 +264,9 @@ class DBAction {
       const table = this.escapeTableName(tableName);
       const id = updateData.id;
       delete updateData.id; // Remove id from update data
+      // Strip UI-only keys so they never reach the DB (avoid "Invalid column name")
+      const uiOnlyKeys = ['schedule_id', 'schedule_selector'];
+      uiOnlyKeys.forEach((k) => delete updateData[k]);
 
       const columns = Object.keys(updateData);
       if (columns.length === 0) {

@@ -117,6 +117,8 @@ let FormContainer = (props) => {
         }
       }
       
+      // Don't send UI-only fields to the backend (avoids "Invalid column name" errors)
+      if (ele.name === "schedule_selector" || ele.name === "schedule_id") continue;
       // Special handling for employee selection in nomination and attendance
       if (ele.name === "employees" && Array.isArray(ele.value)) {
         // Map employee IDs to name_id field for backend
@@ -155,16 +157,16 @@ let FormContainer = (props) => {
   console.log("FormContainer - training_area field:", data.training_area);
     
     // Determine the correct API prefix
-    // For system_type actions, use generic endpoint (no prefix)
+    // For addDept/editDept/delDept: use props.apiPrefix when provided (so IATF/EOHS panels hit the right backend)
     const systemTypeActions = ["addDept", "editDept", "delDept"];
     let finalApiPrefix;
     
-    if (systemTypeActions.includes(props.action) && data.system_type) {
-      // Use generic endpoint for actions with system_type
+    if (systemTypeActions.includes(props.action) && data.system_type && !props.apiPrefix) {
+      // No apiPrefix provided: use generic endpoint that routes by system_type
       finalApiPrefix = "";
       console.log("FormContainer - Using generic endpoint for system_type action");
     } else {
-      // Use system-specific endpoint
+      // Use system-specific endpoint (e.g. /iatf or /eohs from panel)
       finalApiPrefix = props.apiPrefix || "";
       if (!finalApiPrefix && props.currentSystem) {
         finalApiPrefix = props.currentSystem === 'IATF' ? '/iatf' : '/eohs';

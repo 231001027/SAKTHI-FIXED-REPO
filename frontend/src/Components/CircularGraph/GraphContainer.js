@@ -17,10 +17,10 @@ export const GraphContainer = (props) => {
     setButtonName(!buttonName);
   };
 
-  let inner = props.data.department;
-  let outer = props.data.training;
-  let perAngleInner = 360 / inner.length;
-  let perAngleOuter = 360 / outer.length;
+  let inner = props.data.department || [];
+  let outer = props.data.training || [];
+  let perAngleInner = inner.length ? 360 / inner.length : 0;
+  let perAngleOuter = outer.length ? 360 / outer.length : 0;
 
   let outerRadius = window.innerWidth * 0.6 * 0.5 * 0.53;
   let innerRadius = window.innerWidth * 0.6 * 0.5 * 0.3;

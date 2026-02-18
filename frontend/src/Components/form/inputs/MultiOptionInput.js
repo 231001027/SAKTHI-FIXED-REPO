@@ -1,8 +1,10 @@
 const OptionDeselect = (props) => {
+  const data = props.data;
+  if (!data) return null;
   return (
     <div className="selected-option-list-item" style={{ height: "50px" }}>
       <span className="selected-option-label" style={{ fontSize: "small" }}>
-        {props.data.name}
+        {data.name ?? String(data.id ?? "")}
       </span>
       <button
         className="selected-option-btn"
@@ -16,15 +18,21 @@ const OptionDeselect = (props) => {
 };
 
 const MultiOptionInput = (props) => {
+  const selectedIds = props.data?.[props.index]?.value || [];
+  const selectedNames = selectedIds
+    .map((id) => props.options?.find((o) => o.id == id)?.name)
+    .filter(Boolean)
+    .join(", ");
+  const placeholderText = selectedNames || "select option";
+
   const handleChange = (e) => {
-    // Prevent default form submission behavior
     e.preventDefault();
-    
     if (e.target.value == "select") return;
     let datae = JSON.parse(JSON.stringify(props.data));
     let data = datae[props.index];
     data.value.push(e.target.value);
     props.setDataState(datae);
+    e.target.value = "select"; // keep dropdown showing the first option (selected names or "select option")
   };
   const deleteOption = (e) => {
     let datae = JSON.parse(JSON.stringify(props.data));
@@ -48,34 +56,38 @@ const MultiOptionInput = (props) => {
           className="multi-option-box"
           name={props.name}
           id={props.name}
+          value="select"
           onChange={handleChange}
         >
-          <option value={"select"}>select option</option>
-          {props.options.map((element) => {
-            {
-              /* console.log(props.data); */
-            }
+          <option value="select">{placeholderText}</option>
+          {props.options?.map((element) => {
             if (
-              props.data[props.index].value &&
-              props.data[props.index].value.filter((ele) => ele == element.id)
-                .length == 0
+              selectedIds.filter((ele) => ele == element.id).length === 0
             ) {
-              return <option value={element.id}>{element.name}</option>;
+              return (
+                <option key={element.id} value={element.id}>
+                  {element.name}
+                </option>
+              );
             }
+            return null;
           })}
         </select>
       </div>
       <div className="selected-option-list">
-        {props.data[props.index].value
+        {props.data?.[props.index]?.value
           ? props.data[props.index].value.map((element) => {
               const el = element;
+              const option = props.options?.find((o) => o.id == el);
+              if (option == null) return null;
               return (
                 <OptionDeselect
-                  data={props.options.filter((ele) => ele.id == element)[0]}
+                  key={el}
+                  data={option}
                   delete={() => {
                     deleteOption(el);
                   }}
-                ></OptionDeselect>
+                />
               );
             })
           : null}

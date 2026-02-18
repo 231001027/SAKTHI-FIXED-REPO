@@ -25,7 +25,7 @@ const config = {
 
 async function run() {
   const dbDir = path.join(__dirname, '..', 'db');
-  const files = ['sakthi_mssql.sql', 'eohs_mssql.sql'];
+  const files = ['sakthi_mssql.sql', 'eohs_mssql.sql', 'iatf_mssql.sql'];
 
   console.log('Connecting to', config.server + ':' + config.port, 'database:', config.database);
   let pool;
@@ -41,7 +41,7 @@ async function run() {
       console.log('Running', file, '...');
       await pool.request().query(schemaSql);
     }
-    console.log('Schema applied successfully (main + EOHS tables).');
+    console.log('Schema applied successfully (main + EOHS + IATF tables).');
   } catch (err) {
     console.error('Error:', err.message);
     process.exit(1);

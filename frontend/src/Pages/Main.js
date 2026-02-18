@@ -49,16 +49,17 @@ export const Main = () => {
   //"http://"+window.location.hostname+":8001"
 
   useEffect(() => {
-    console.log("Main.js - Fetching data (refresh trigger:", refreshTrigger, ")");
+    console.log("Main.js - Fetching IATF data for home dashboard (refresh trigger:", refreshTrigger, ")");
     axios
-      .get(API_BASE_URL)
+      .get(`${API_BASE_URL}/iatf`)
       .then((response) => {
-        console.log("Main.js - Data received, departments:", response.data.department?.length);
-        console.log("Main.js - Data received, employees:", response.data.employees?.length);
+        console.log("Main.js - IATF data received, departments:", response.data.department?.length);
+        console.log("Main.js - IATF data received, employees:", response.data.employees?.length);
+        console.log("Main.js - IATF data received, training:", response.data.training?.length);
         dataH(response.data);
       })
       .catch((error) => {
-        console.error("Main.js - Error fetching data:", error);
+        console.error("Main.js - Error fetching IATF data:", error);
       });
     dhh(new DataHandler(dataH));
   }, [refreshTrigger]); // Now depends on refreshTrigger

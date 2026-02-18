@@ -2,8 +2,9 @@ import axios from "axios";
 import { API_BASE_URL } from "../config";
 
 class EOHSDataHandler {
-  constructor(dataHandler) {
+  constructor(dataHandler, apiPrefix = "/eohs") {
     this.dataHandler = dataHandler;
+    this.apiPrefix = apiPrefix;
   }
   addDepartment(data, dept) {
     data = this.clone(data);
@@ -89,12 +90,9 @@ class EOHSDataHandler {
     this.dataHandler(data);
   }
   async updateData() {
-    axios
-      .get(`${API_BASE_URL}/eohs`)
-      .then((response) => {
-        this.dataHandler(response.data);
-        console.log(response.data);
-      });
+    const url = `${API_BASE_URL}${this.apiPrefix}`;
+    const response = await axios.get(url);
+    this.dataHandler(response.data);
   }
 }
 

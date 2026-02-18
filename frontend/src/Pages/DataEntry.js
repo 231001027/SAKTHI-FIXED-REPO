@@ -72,12 +72,8 @@ const DataEntry = (props) => {
         console.log("DataEntry - Training data:", response.data.training);
         console.log("DataEntry - Training count:", response.data.training?.length || 0);
         setSystemData(response.data);
-        if (effectiveCurrentSystem === 'IATF') {
-          // For IATF, we can use the same EOHSDataHandler or create a new one
-          setSystemDataHandler(new EOHSDataHandler(setSystemData));
-        } else {
-          setSystemDataHandler(new EOHSDataHandler(setSystemData));
-        }
+        const prefix = effectiveCurrentSystem === 'IATF' ? '/iatf' : '/eohs';
+        setSystemDataHandler(new EOHSDataHandler(setSystemData, prefix));
         setIsLoading(false);
       })
       .catch((error) => {

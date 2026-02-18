@@ -30,6 +30,13 @@ const TrainingPanel = (props) => {
     console.log("TrainingPanel - Department data changed:", props.data?.department);
     console.log("TrainingPanel - Department names:", props.data?.department?.map(dept => dept.name));
   }, [props.data?.department]);
+
+  // Refetch data when Training panel is shown so Departments dropdown has latest list (e.g. after adding in Department tab)
+  useEffect(() => {
+    if (props.dataHandler?.updateData) {
+      props.dataHandler.updateData();
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- run once on mount
   
   // Force re-render when system changes
   useEffect(() => {
@@ -37,6 +44,8 @@ const TrainingPanel = (props) => {
   }, [selectedSystem]);
   
   // Add null checks to prevent errors
+  const departmentList = props.data?.department ?? [];
+
   if (!props.data) {
     return (
       <div style={{ padding: "20px", textAlign: "center" }}>
@@ -58,7 +67,7 @@ const TrainingPanel = (props) => {
   console.log("=== TrainingPanel DEBUG ===");
   console.log("TrainingPanel - Rendering FormContainer with apiPrefix:", props.apiPrefix);
   console.log("TrainingPanel - selectedSystem:", selectedSystem);
-  console.log("TrainingPanel - FormContainer key:", `addTraining-${selectedSystem}-${props.data.department.length}`);
+  console.log("TrainingPanel - FormContainer key:", `addTraining-${selectedSystem}-${departmentList.length}`);
   console.log("TrainingPanel - All props:", props);
   console.log("TrainingPanel - props.apiPrefix type:", typeof props.apiPrefix);
   console.log("TrainingPanel - props.apiPrefix value:", props.apiPrefix);
@@ -69,7 +78,7 @@ const TrainingPanel = (props) => {
         dataHandler={props.dataHandler}
         action="addTraining"
         apiPrefix={props.apiPrefix}
-        key={`addTraining-${selectedSystem}-${props.data.department.length}`}
+        key={`addTraining-${selectedSystem}-${departmentList.length}`}
         currentSystem={selectedSystem}
       >
         <TextInput label="Training Name" name="name"></TextInput>
@@ -106,24 +115,12 @@ const TrainingPanel = (props) => {
                 <MultiOptionInput
                   label="Departments"
                   name="depts"
-                  options={props.data.department.map((ele) => {
-                    let dt = {
-                      id: ele.id,
-                      name: ele.name,
-                    };
-                    return dt;
-                  })}
-                  key={`depts-${selectedSystem}-${props.data.department.length}`}
+                  options={departmentList.map((ele) => ({
+                    id: ele.id,
+                    name: ele.name || String(ele.id),
+                  }))}
+                  key={`depts-${selectedSystem}-${departmentList.length}`}
                 ></MultiOptionInput>
-                <div style={{ fontSize: "10px", color: "#666", marginTop: "5px" }}>
-                  Debug: MultiOptionInput options = {JSON.stringify(props.data.department.map(dept => ({id: dept.id, name: dept.name})))}
-                </div>
-        <div style={{ fontSize: "10px", color: "#666", marginTop: "5px" }}>
-          Debug: Current System = {selectedSystem} | Available departments = {props.data.department.length}
-        </div>
-        <div style={{ fontSize: "10px", color: "#666", marginTop: "5px" }}>
-          Debug: Department names = {props.data.department.map(dept => dept.name).join(", ")}
-        </div>
       </FormContainer>
       <FormContainer
         dataHandler={props.dataHandler}
@@ -166,14 +163,11 @@ const TrainingPanel = (props) => {
         <MultiOptionInput
           label="Departments"
           name="depts"
-          options={props.data.department.map((ele) => {
-            let dt = {
-              id: ele.id,
-              name: ele.name,
-            };
-            return dt;
-          })}
-          value={props.data.links[currentEdit.id]}
+          options={departmentList.map((ele) => ({
+            id: ele.id,
+            name: ele.name || String(ele.id),
+          }))}
+          value={props.data.links?.[currentEdit.id]}
         ></MultiOptionInput>
       </FormContainer>
       <FormContainer

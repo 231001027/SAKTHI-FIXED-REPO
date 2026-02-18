@@ -1,13 +1,28 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import FormContainer from "../../form/FormContainer";
 import SingleOptionInput from "../../form/inputs/SingleOptionInput";
 import TextInput from "../../form/inputs/TextInput";
 import DataOptionPanel from "./DataOptionPanel";
 
 const DepartmentPanel = (props) => {
+  const defaultSystem = props.apiPrefix === "/iatf" ? "IATF" : "EOHS";
   let [currentEdit, setCurrentEdit] = useState(props.data?.department?.[0] || {});
-  let [selectedSystemType, setSelectedSystemType] = useState('EOHS');
-  
+  let [selectedSystemType, setSelectedSystemType] = useState(defaultSystem);
+
+  useEffect(() => {
+    setSelectedSystemType(props.apiPrefix === "/iatf" ? "IATF" : "EOHS");
+  }, [props.apiPrefix]);
+
+  useEffect(() => {
+    const depts = props.data?.department;
+    if (depts && depts.length > 0) {
+      const first = depts[0];
+      setCurrentEdit((prev) => (prev && depts.some((d) => d.id === prev.id)) ? prev : first);
+    } else {
+      setCurrentEdit({});
+    }
+  }, [props.data?.department]);
+
   // Add null checks to prevent errors
   if (!props.data) {
     return (
@@ -17,9 +32,16 @@ const DepartmentPanel = (props) => {
     );
   }
   // console.log(props.data.department);
+  const apiPrefix = props.apiPrefix || "/eohs";
+  const departmentOptions = (props.data.department || []).map((d) =>
+    typeof d === "object" && d !== null && "id" in d
+      ? { id: d.id, name: d.name || String(d.id) }
+      : { id: d, name: String(d) }
+  );
+
   return (
     <DataOptionPanel dataLabel="Department">
-      <FormContainer dataHandler={props.dataHandler} action="addDept" apiPrefix="/eohs">
+      <FormContainer dataHandler={props.dataHandler} action="addDept" apiPrefix={apiPrefix}>
         <TextInput label="Department Name" name="name"></TextInput>
         <TextInput label="Department Head" name="head"></TextInput>
         <SingleOptionInput
@@ -32,7 +54,6 @@ const DepartmentPanel = (props) => {
           ]}
           selected={selectedSystemType}
           editChange={(selectedOption) => {
-            console.log("DepartmentPanel - System Type changed to:", selectedOption);
             setSelectedSystemType(selectedOption.id);
           }}
         ></SingleOptionInput>
@@ -40,13 +61,13 @@ const DepartmentPanel = (props) => {
       <FormContainer
         dataHandler={props.dataHandler}
         action="editDept"
-        apiPrefix="/eohs"
+        apiPrefix={apiPrefix}
         additionalData={currentEdit.id ? [{ name: "id", value: currentEdit.id }] : []}
       >
         <SingleOptionInput
           label="Department"
           name="dept"
-          options={props.data.department}
+          options={departmentOptions}
           selected={currentEdit.id}
           editChange={setCurrentEdit}
         ></SingleOptionInput>
@@ -64,7 +85,7 @@ const DepartmentPanel = (props) => {
       <FormContainer
         dataHandler={props.dataHandler}
         action="delDept"
-        apiPrefix="/eohs"
+        apiPrefix={apiPrefix}
         additionalData={[
           { name: "id", value: currentEdit.id }
         ]}
@@ -72,7 +93,7 @@ const DepartmentPanel = (props) => {
         <SingleOptionInput
           label="Department"
           name="dept"
-          options={props.data.department}
+          options={departmentOptions}
           selected={currentEdit.id}
           editChange={setCurrentEdit}
         ></SingleOptionInput>

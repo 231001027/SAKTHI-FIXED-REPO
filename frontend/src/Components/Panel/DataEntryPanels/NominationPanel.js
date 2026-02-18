@@ -20,6 +20,20 @@ const NominationPanel = (props) => {
   let [currentTraining, setCurrentTraining] = useState({ id: null, name: '' });
   let [availableEmployees, setAvailableEmployees] = useState([]);
 
+  // On load: auto-select first training and first schedule so employee list shows
+  useEffect(() => {
+    if (!props.data?.training?.length || !props.data?.schedule?.length) return;
+    const trainingsWithSchedules = props.data.training.filter(t =>
+      props.data.schedule?.some(s => s.name_id == t.id)
+    );
+    if (trainingsWithSchedules.length === 0) return;
+    const firstTraining = trainingsWithSchedules[0];
+    const schedulesForFirst = props.data.schedule.filter(s => s.name_id == firstTraining.id);
+    if (schedulesForFirst.length === 0) return;
+    setCurrentTraining(firstTraining);
+    setCurrentEdit(schedulesForFirst[0]);
+  }, [props.data?.training, props.data?.schedule]);
+
   // Auto-populate employees when training and training code are selected
   useEffect(() => {
     console.log("NominationPanel - useEffect triggered");
@@ -243,24 +257,24 @@ const NominationPanel = (props) => {
           }}
         />
 
-        <MultiFieldSelect
-          label="Employees"
-          name="employees"
-          hint={employeeHint || "Select employees to nominate for this training"}
-          options={(() => {
-            if (!availableEmployees || availableEmployees.length === 0) {
-              console.log("NominationPanel - No available employees, showing empty list");
-              return [];
-            }
-            
-            const filteredEmployees = availableEmployees.filter(emp => {
-              return emp.name && emp.name.trim() !== '';
-            });
-            
-            console.log("NominationPanel - Filtered employees for display:", filteredEmployees.length);
-            return filteredEmployees;
-          })()} 
-        />
+        {(!props.data?.employees || props.data.employees.length === 0) ? (
+          <div style={{ padding: "12px", background: "#2a2a2a", borderRadius: "6px", marginTop: "8px" }}>
+            <p style={{ margin: 0, color: "#ccc" }}>No employees in the system yet.</p>
+            <p style={{ margin: "6px 0 0", fontSize: "12px", color: "#888" }}>Add employees under the &quot;Employee&quot; section, then click <strong>Refresh Data</strong> above.</p>
+          </div>
+        ) : (
+          <MultiFieldSelect
+            label="Employees"
+            name="employees"
+            hint={employeeHint || (availableEmployees.length === 0 ? "Select a Training and Training Code above to see employees" : "Select employees to nominate for this training")}
+            options={(() => {
+              if (!availableEmployees || availableEmployees.length === 0) {
+                return [];
+              }
+              return availableEmployees.filter(emp => emp.name && emp.name.trim() !== "");
+            })()}
+          />
+        )}
       </FormContainer>
     </DataOptionPanel>
   );

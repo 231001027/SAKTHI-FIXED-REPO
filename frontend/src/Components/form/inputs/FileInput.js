@@ -3,36 +3,78 @@ import axios from "axios";
 import * as XLSX from "xlsx";
 import { API_BASE_URL } from "../../../config";
 
+// Canonical keys and allowed Excel header variants (case/spacing insensitive)
+const EMPLOYEE_EXCEL_COLUMNS = {
+  emp_id: ["emp_id", "employee_id", "employee id", "emp id"],
+  name: ["name", "employee name", "employeename"],
+  department: ["department", "dept", "department name"],
+  designation: ["designation", "designation name", "title", "role"],
+};
+
+function normalizeHeaderStr(h) {
+  if (h == null) return "";
+  return String(h)
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "_");
+}
+
+/** Build row object with canonical keys from Excel row and header mapping */
+function parseRowToCanonical(row, headerIndexToCanonical) {
+  const rowData = { emp_id: null, name: null, department: null, designation: null };
+  Object.keys(headerIndexToCanonical).forEach((index) => {
+    const canonKey = headerIndexToCanonical[index];
+    const raw = row[parseInt(index, 10)];
+    const value =
+      raw === undefined || raw === null || raw === ""
+        ? null
+        : typeof raw === "number"
+          ? String(raw)
+          : String(raw).trim();
+    rowData[canonKey] = value || null;
+  });
+  return rowData;
+}
+
 const FileInput = (props) => {
   const [data, setData] = useState([]);
   const [uploadStatus, setUploadStatus] = useState("");
 
   const handleFileUpload = (event) => {
     const file = event.target.files[0];
+    if (!file) return;
     const reader = new FileReader();
 
     reader.onload = (e) => {
-      const binaryStr = e.target.result;
-      const workbook = XLSX.read(binaryStr, { type: "binary" });
+      try {
+        const binaryStr = e.target.result;
+        const workbook = XLSX.read(binaryStr, { type: "binary" });
+        const sheetName = workbook.SheetNames[0];
+        const sheet = workbook.Sheets[sheetName];
+        const sheetData = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+        const headers = sheetData[0] || [];
+        const rows = sheetData.slice(1);
 
-      // Assuming you want the first sheet
-      const sheetName = workbook.SheetNames[0];
-      const sheet = workbook.Sheets[sheetName];
-
-      // Convert sheet to JSON without headers
-      const sheetData = XLSX.utils.sheet_to_json(sheet, { header: 1 }); // `header: 1` gets all rows as arrays
-      const headers = sheetData[0]; // First row as headers
-      const rows = sheetData.slice(1); // Data rows without headers
-      // Convert rows into JSON objects
-      const jsonData = rows.map((row) => {
-        const rowData = {};
+        // Map each column index to canonical key (emp_id, name, department, designation)
+        const headerIndexToCanonical = {};
         headers.forEach((header, index) => {
-          rowData[header] = row[index] || null; // Assign data to header keys, defaulting to null
+          const normalized = normalizeHeaderStr(header);
+          for (const [canonKey, aliases] of Object.entries(EMPLOYEE_EXCEL_COLUMNS)) {
+            const match = aliases.some((a) => normalizeHeaderStr(a) === normalized);
+            if (match) {
+              headerIndexToCanonical[index] = canonKey;
+              break;
+            }
+          }
         });
-        return rowData;
-      });
 
-      setData(jsonData);
+        const jsonData = rows.map((row) => parseRowToCanonical(row, headerIndexToCanonical));
+        setData(jsonData);
+      } catch (err) {
+        console.error("Excel read error:", err);
+        setData([]);
+        setUploadStatus(`Could not read Excel: ${err.message}`);
+      }
     };
 
     reader.readAsArrayBuffer(file);
@@ -46,166 +88,147 @@ const FileInput = (props) => {
     let newDepartments = [];
     let newDesignations = [];
 
+    // Safe lists for current system (EOHS or IATF) – avoid undefined when filtering
+    const departments = Array.isArray(props.department) ? props.department : [];
+    const designations = Array.isArray(props.designation) ? props.designation : [];
+    const apiPrefix = props.apiPrefix || "/eohs";
+    const isIATF = apiPrefix.includes("iatf");
+
     try {
-      // Send each row individually
       for (let i = 0; i < data.length; i++) {
         const row = data[i];
-        
+
         try {
-          // Skip empty rows
-          if (!row["emp_id"] || !row["name"]) {
-            console.log(`Row ${i + 2}: Skipping empty row`);
+          if (!row.emp_id || !row.name) {
             continue;
           }
 
-          let dat = {};
-          dat["emp_id"] = row["emp_id"];
-          dat["name"] = row["name"];
-          
+          let dat = { emp_id: row.emp_id, name: row.name };
+
           // Find or create department
-          let departmentMatch = props.department.filter((ele) => {
-            return ele.name && row["department"] && 
-                   ele.name.toLowerCase().trim() === row["department"].toLowerCase().trim();
+          const deptName = row.department ? String(row.department).trim() : "";
+          let departmentMatch = departments.filter((ele) => {
+            return (
+              ele.name &&
+              deptName &&
+              ele.name.toLowerCase().trim() === deptName.toLowerCase()
+            );
           });
-          
-          if (departmentMatch.length === 0) {
-            // Department doesn't exist - create it
-            console.log(`Creating new department: ${row["department"]}`);
-            
-            // Determine system type from apiPrefix
-            let systemType = 'EOHS'; // default
-            if (props.apiPrefix && props.apiPrefix.includes('iatf')) {
-              systemType = 'IATF';
-            }
-            
-            const newDeptResponse = await axios.post(
-              `${API_BASE_URL}/addDept`,
-              { 
-                name: row["department"],
-                head: "Auto-created from Excel",
-                system_type: systemType
-              }
-            );
-            
-            // Refresh department list and get fresh data
-            await props.dataHandler.updateData();
-            
-            // Wait a moment for the update to complete
-            await new Promise(resolve => setTimeout(resolve, 500));
-            
-            // Fetch fresh data from the backend
-            const freshDataResponse = await axios.get(
-              `${API_BASE_URL}${props.apiPrefix || "/eohs"}`
-            );
-            const freshDepartments = freshDataResponse.data.department || [];
-            
-            // Find the newly created department in fresh data
-            departmentMatch = freshDepartments.filter((ele) => {
-              return ele.name && row["department"] && 
-                     ele.name.toLowerCase().trim() === row["department"].toLowerCase().trim();
+
+          if (departmentMatch.length === 0 && deptName) {
+            const systemType = isIATF ? "IATF" : "EOHS";
+            await axios.post(`${API_BASE_URL}/addDept`, {
+              name: deptName,
+              head: "Auto-created from Excel",
+              system_type: systemType,
             });
-            
+            await props.dataHandler.updateData();
+            await new Promise((resolve) => setTimeout(resolve, 500));
+            const freshDataResponse = await axios.get(`${API_BASE_URL}${apiPrefix}`);
+            const freshDepartments = freshDataResponse.data.department || [];
+            departmentMatch = freshDepartments.filter((ele) => {
+              return (
+                ele.name && ele.name.toLowerCase().trim() === deptName.toLowerCase()
+              );
+            });
             if (departmentMatch.length === 0) {
-              throw new Error(`Failed to create department "${row["department"]}"`);
+              throw new Error(`Failed to create department "${deptName}"`);
             }
-            
-            newDepartments.push(row["department"]);
+            newDepartments.push(deptName);
           }
-          dat["department_id"] = departmentMatch[0].id;
-          
-          // Find or create designation
-          let designationMatch = props.designation.filter((ele) => {
-            return ele.name && row["designation"] && 
-                   ele.name.toLowerCase().trim() === row["designation"].toLowerCase().trim();
+          if (departmentMatch.length === 0) {
+            throw new Error(`Missing or invalid department for row (emp_id: ${row.emp_id})`);
+          }
+          dat.department_id = departmentMatch[0].id;
+
+          const desigName = row.designation ? String(row.designation).trim() : "";
+          let designationMatch = designations.filter((ele) => {
+            return (
+              ele.name &&
+              desigName &&
+              ele.name.toLowerCase().trim() === desigName.toLowerCase()
+            );
           });
           
-          if (designationMatch.length === 0) {
-            // Designation doesn't exist - create it
-            console.log(`Creating new designation: ${row["designation"]}`);
+          if (designationMatch.length === 0 && desigName) {
             try {
-              const newDesigResponse = await axios.post(
-                `${API_BASE_URL}${props.apiPrefix || "/eohs"}` + "/addDsgn",
-                { name: row["designation"] }
-              );
-              
-              // Refresh designation list and get fresh data
-              await props.dataHandler.updateData();
-              await new Promise(resolve => setTimeout(resolve, 500));
-              
-              // Fetch fresh data from the backend
-              const freshDataResponse = await axios.get(
-                `${API_BASE_URL}${props.apiPrefix || "/eohs"}`
-              );
-              const freshDesignations = freshDataResponse.data.designation || [];
-              
-              // Re-check designation match with fresh data
-              designationMatch = freshDesignations.filter((ele) => {
-                return ele.name && row["designation"] && 
-                       ele.name.toLowerCase().trim() === row["designation"].toLowerCase().trim();
+              await axios.post(`${API_BASE_URL}${apiPrefix}/addDsgn`, {
+                name: desigName,
               });
-              
-              if (designationMatch.length > 0) {
-                newDesignations.push(row["designation"]);
-              }
+              await props.dataHandler.updateData();
+              await new Promise((resolve) => setTimeout(resolve, 500));
+              const freshDataResponse = await axios.get(`${API_BASE_URL}${apiPrefix}`);
+              const freshDesignations = freshDataResponse.data.designation || [];
+              designationMatch = freshDesignations.filter((ele) => {
+                return (
+                  ele.name && ele.name.toLowerCase().trim() === desigName.toLowerCase()
+                );
+              });
+              if (designationMatch.length > 0) newDesignations.push(desigName);
             } catch (designationError) {
-              // If designation creation fails (e.g., duplicate), try to find it again
-              console.log(`Designation "${row["designation"]}" might already exist, searching again...`);
               await props.dataHandler.updateData();
-              await new Promise(resolve => setTimeout(resolve, 500));
-              
-              // Fetch fresh data
-              const freshDataResponse = await axios.get(
-                `${API_BASE_URL}${props.apiPrefix || "/eohs"}`
-              );
+              await new Promise((resolve) => setTimeout(resolve, 500));
+              const freshDataResponse = await axios.get(`${API_BASE_URL}${apiPrefix}`);
               const freshDesignations = freshDataResponse.data.designation || [];
-              
               designationMatch = freshDesignations.filter((ele) => {
-                return ele.name && row["designation"] && 
-                       ele.name.toLowerCase().trim() === row["designation"].toLowerCase().trim();
+                return (
+                  ele.name && ele.name.toLowerCase().trim() === desigName.toLowerCase()
+                );
               });
-              
               if (designationMatch.length === 0) {
-                throw new Error(`Failed to create or find designation "${row["designation"]}": ${designationError.message}`);
+                throw new Error(
+                  `Failed to create or find designation "${desigName}": ${designationError.message}`
+                );
               }
-              
-              console.log(`Found existing designation: ${row["designation"]}`);
-            }
-            
-            // Find the designation (either newly created or existing) - fetch fresh data to be sure
-            if (designationMatch.length === 0) {
-              const freshDataResponse = await axios.get(
-                `${API_BASE_URL}${props.apiPrefix || "/eohs"}`
-              );
-              const freshDesignations = freshDataResponse.data.designation || [];
-              
-              designationMatch = freshDesignations.filter((ele) => {
-                return ele.name && row["designation"] && 
-                       ele.name.toLowerCase().trim() === row["designation"].toLowerCase().trim();
-              });
-            }
-            
-            if (designationMatch.length === 0) {
-              throw new Error(`Failed to locate designation "${row["designation"]}"`);
             }
           }
-          dat["designation_id"] = designationMatch[0].id;
-          
-          console.log(`Row ${i + 2}:`, dat);
-          
-          await axios.post(
-            `${API_BASE_URL}${props.apiPrefix || "/eohs"}/addEmployee`,
-            dat
+          if (designationMatch.length === 0) {
+            throw new Error(`Missing or invalid designation for row (emp_id: ${row.emp_id})`);
+          }
+          dat.designation_id = designationMatch[0].id;
+
+          // Payload must match backend: emp_id, name (strings), department_id, designation_id (numbers)
+          const payload = {
+            emp_id: String(dat.emp_id).trim(),
+            name: String(dat.name).trim(),
+            department_id: Number(dat.department_id),
+            designation_id: Number(dat.designation_id),
+          };
+          if (!payload.emp_id || !payload.name) {
+            throw new Error("emp_id and name cannot be empty");
+          }
+          if (Number.isNaN(payload.department_id) || Number.isNaN(payload.designation_id)) {
+            throw new Error("Invalid department or designation id");
+          }
+
+          const addResp = await axios.post(
+            `${API_BASE_URL}${apiPrefix}/addEmployee`,
+            payload,
+            { validateStatus: () => true }
           );
+          if (addResp.status !== 200) {
+            const msg = addResp.data?.message || addResp.statusText || `HTTP ${addResp.status}`;
+            throw new Error(msg);
+          }
           successCount++;
         } catch (rowError) {
           errorCount++;
-          errors.push(`Row ${i + 2} (${row["name"] || 'Unknown'}): ${rowError.message}`);
+          const message =
+            rowError.response?.data?.message ||
+            rowError.message ||
+            String(rowError);
+          errors.push(`Row ${i + 2} (${row.name || "Unknown"}): ${message}`);
           console.error(`Error processing row ${i + 2}:`, rowError);
         }
       }
-      
-      await props.dataHandler.updateData();
-      
+
+      // Refresh list so uploaded employees appear (same as manual add)
+      if (props.dataHandler && typeof props.dataHandler.updateData === "function") {
+        await props.dataHandler.updateData();
+        await new Promise((r) => setTimeout(r, 400));
+        await props.dataHandler.updateData();
+      }
+
       let statusMessage = '';
       if (errorCount === 0) {
         statusMessage = `✓ All ${successCount} employees added successfully!`;

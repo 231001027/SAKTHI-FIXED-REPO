@@ -642,6 +642,11 @@ router.post("/editSchedule", async (req, res) => {
     );
     return date2.toISOString().split("T")[0];
   }
+  // schedule_id is UI-only; DB column is id
+  if (req.body.schedule_id != null) {
+    req.body.id = req.body.id || req.body.schedule_id;
+    delete req.body.schedule_id;
+  }
   delete req.body["tp_code"];
   req.body["to_date"] = addDaysToDate(
     req.body.from_date,
@@ -873,26 +878,26 @@ router.post(
 
 // ==================== EOHS API ENDPOINTS ====================
 
-// EOHS Main Data Endpoint
+// EOHS Main Data Endpoint - use local variables so only EOHS data is returned (no mixing with IATF/main)
 router.get("/eohs", async (req, res) => {
   res.status(200);
-  employees = await DBAction.getTableData("eohs_employee");
-  designation = await DBAction.getTableData("eohs_designation");
-  department = await DBAction.getTableData("eohs_department");
+  let employees = await DBAction.getTableData("eohs_employee");
+  let designation = await DBAction.getTableData("eohs_designation");
+  let department = await DBAction.getTableData("eohs_department");
 
-  trainingType = await DBAction.getTableData("eohs_trainingtype");
-  nomination = await DBAction.getTableData("eohs_trainingnomination");
-  trainingDepartment = await DBAction.getTableData(
+  let trainingType = await DBAction.getTableData("eohs_trainingtype");
+  let nomination = await DBAction.getTableData("eohs_trainingnomination");
+  let trainingDepartment = await DBAction.getTableData(
     "eohs_trainingtype_department"
   );
 
-  trainer = await DBAction.getTableData("eohs_trainer");
-  attendees = await DBAction.getTableData("eohs_trainingattendance");
+  let trainer = await DBAction.getTableData("eohs_trainer");
+  let attendees = await DBAction.getTableData("eohs_trainingattendance");
 
-  attendence = await DBAction.getTableData("eohs_trainingattendance");
-  schedule = await DBAction.getTableData("eohs_trainingschedule");
+  let attendence = await DBAction.getTableData("eohs_trainingattendance");
+  let schedule = await DBAction.getTableData("eohs_trainingschedule");
 
-  data = {
+  let data = {
     training: trainingType,
     department: department,
     links: {},
@@ -952,10 +957,9 @@ router.get("/eohs", async (req, res) => {
     delete ele["updated_at"];
     // name_id will be kept for frontend
     
-    // Safely get trainer name
+    // Safely get trainer name (keep trainer_id for Edit Schedule form)
     const trainerData = ele["trainer_id"] ? DBAction.getDataById(trainer, ele["trainer_id"]) : null;
     ele.TrainerName = trainerData ? trainerData.name : "N/A";
-    delete ele["trainer_id"];
     
     // Add training name to schedule object for frontend
     ele.training_name = trainingName;
@@ -1298,10 +1302,11 @@ router.post("/eohs/delTraining", async (req, res) => {
   res.send(status);
 });
 
-// EOHS Employee Management
+// EOHS Employee Management (eohs_employee table has no emp_id column)
 router.post("/eohs/addEmployee", async (req, res) => {
+  delete req.body.system_type;
+  delete req.body.emp_id;
   let status = await DBAction.addToTable("eohs_employee", req.body, [
-    "emp_id",
     "name",
     "designation_id",
     "department_id",
@@ -1314,6 +1319,7 @@ router.post("/eohs/addEmployee", async (req, res) => {
 });
 
 router.post("/eohs/editEmployee", async (req, res) => {
+  delete req.body.system_type; // not a DB column
   let status = await DBAction.editFromTable("eohs_employee", req.body);
   res.send(status);
 });
@@ -1381,44 +1387,49 @@ router.post("/eohs/addSchedule", async (req, res) => {
     );
     return date2.toISOString().split("T")[0];
   }
+  // Normalize: empty string to null for optional trainer (trainer_id is nullable in DB)
+  if (req.body.trainer_id === "" || req.body.trainer_id === undefined) req.body.trainer_id = null;
+  // Ensure duration is a number for to_date calculation
+  const durationNum = parseInt(req.body.duration, 10);
+  if (isNaN(durationNum) || durationNum < 0) {
+    return res.status(400).json({ status: "error", message: "Duration must be a valid number." });
+  }
+  req.body.duration = durationNum;
   req.body["to_date"] = addDaysToDate(
     req.body.from_date,
     req.body.duration - 1
   );
   
-  // Debug: Log the incoming request body
-  console.log("EOHS addSchedule - req.body:", req.body);
-  console.log("EOHS addSchedule - req.body.tp_code:", req.body.tp_code);
-  console.log("EOHS addSchedule - req.body.training_area:", req.body.training_area);
-  
-  // Store tp_code in venue field for EOHS table with prefix to distinguish from venue names
-  if (req.body.tp_code) {
-    console.log("EOHS addSchedule - Found tp_code:", req.body.tp_code);
-    req.body.venue = `CODE:${req.body.tp_code}`; // Store schedule code with prefix
-    // Keep training_area field for proper display
-    if (!req.body.training_area) {
-      req.body.training_area = req.body.tp_code; // Use tp_code as training_area if not provided
+  // Store tp_code in venue field for EOHS table with prefix
+  if (req.body.tp_code && String(req.body.tp_code).trim()) {
+    req.body.venue = `CODE:${String(req.body.tp_code).trim()}`;
+    if (!req.body.training_area || !String(req.body.training_area).trim()) {
+      req.body.training_area = String(req.body.tp_code).trim();
     }
     delete req.body.tp_code;
-    console.log("EOHS addSchedule - Set venue to:", req.body.venue);
-    console.log("EOHS addSchedule - Set training_area to:", req.body.training_area);
-  } else if (req.body.training_area) {
-    console.log("EOHS addSchedule - Using training_area:", req.body.training_area);
-    req.body.venue = req.body.training_area;
-    console.log("EOHS addSchedule - Set venue to:", req.body.venue);
-    console.log("EOHS addSchedule - Set training_area to:", req.body.training_area);
+  } else if (req.body.training_area && String(req.body.training_area).trim()) {
+    req.body.venue = String(req.body.training_area).trim();
   } else {
-    console.log("EOHS addSchedule - No tp_code or training_area found");
-    req.body.training_area = "TRAINING HALL"; // Default training area
+    req.body.training_area = "TRAINING HALL";
+    req.body.venue = "TRAINING HALL";
   }
   
-  console.log("EOHS addSchedule - Final req.body:", req.body);
-  console.log("EOHS addSchedule - Final venue:", req.body.venue);
+  // Validate only fields that must be present for insert (trainer_id is nullable)
+  const required = ["name_id", "duration", "from_date", "to_date", "venue", "training_area"];
+  for (const key of required) {
+    if (!(key in req.body)) {
+      return res.status(400).json({ status: "error", message: `Required fields are missing or empty (missing: ${key}).` });
+    }
+    const v = req.body[key];
+    if (v === undefined || v === null || (typeof v === "string" && v.trim() === "")) {
+      return res.status(400).json({ status: "error", message: `Required fields are missing or empty (empty: ${key}).` });
+    }
+  }
   
   let status = await DBAction.addToTable(
     "eohs_trainingschedule",
     req.body,
-    ["name_id", "trainer_id", "duration", "from_date", "to_date", "venue", "training_area"]
+    null
   );
   
   if (status === "Data Insertion Successfull") {
@@ -1435,6 +1446,10 @@ router.post("/eohs/editSchedule", async (req, res) => {
     );
     return date2.toISOString().split("T")[0];
   }
+  // Strip UI-only field so it never reaches the DB
+  if (req.body.schedule_id != null && req.body.id == null) req.body.id = req.body.schedule_id;
+  delete req.body.schedule_id;
+  delete req.body.schedule_selector;
   // Store tp_code in venue field for EOHS table with prefix
   if (req.body.tp_code) {
     req.body.venue = `CODE:${req.body.tp_code}`; // Store schedule code with prefix
@@ -1575,26 +1590,26 @@ router.post(
 
 // ==================== IATF API ENDPOINTS ====================
 
-// IATF Main Data Endpoint
+// IATF Main Data Endpoint - use local variables so only IATF data is returned (no mixing with EOHS/main)
 router.get("/iatf", async (req, res) => {
   res.status(200);
-  employees = await DBAction.getTableData("iatf_employee");
-  designation = await DBAction.getTableData("iatf_designation");
-  department = await DBAction.getTableData("iatf_department");
+  let employees = await DBAction.getTableData("iatf_employee");
+  let designation = await DBAction.getTableData("iatf_designation");
+  let department = await DBAction.getTableData("iatf_department");
 
-  trainingType = await DBAction.getTableData("iatf_trainingtype");
-  nomination = await DBAction.getTableData("iatf_trainingnomination");
-  trainingDepartment = await DBAction.getTableData(
+  let trainingType = await DBAction.getTableData("iatf_trainingtype");
+  let nomination = await DBAction.getTableData("iatf_trainingnomination");
+  let trainingDepartment = await DBAction.getTableData(
     "iatf_trainingtype_department"
   );
 
-  trainer = await DBAction.getTableData("iatf_trainer");
-  attendees = await DBAction.getTableData("iatf_trainingattendance");
+  let trainer = await DBAction.getTableData("iatf_trainer");
+  let attendees = await DBAction.getTableData("iatf_trainingattendance");
 
-  attendence = await DBAction.getTableData("iatf_trainingattendance");
-  schedule = await DBAction.getTableData("iatf_trainingschedule");
+  let attendence = await DBAction.getTableData("iatf_trainingattendance");
+  let schedule = await DBAction.getTableData("iatf_trainingschedule");
 
-  data = {
+  let data = {
     training: trainingType,
     department: department,
     links: {},
@@ -1654,11 +1669,11 @@ router.get("/iatf", async (req, res) => {
     delete ele["updated_at"];
     // name_id will be kept for frontend
     
-    // Safely get trainer name
+    // Safely get trainer name (keep trainer_id for Edit Schedule form)
     const trainerData = ele["trainer_id"] ? DBAction.getDataById(trainer, ele["trainer_id"]) : null;
     ele.TrainerName = trainerData ? trainerData.name : "N/A";
-    delete ele["trainer_id"];
-    
+    // Keep trainer_id so frontend Edit form can show and change trainer selection
+
     // Add training name to schedule object for frontend
     ele.training_name = trainingName;
     // Keep name_id for frontend lookups
@@ -2002,10 +2017,11 @@ router.post("/iatf/delTraining", async (req, res) => {
   res.send(status);
 });
 
-// IATF Employee Management
+// IATF Employee Management (iatf_employee table has no emp_id column)
 router.post("/iatf/addEmployee", async (req, res) => {
+  delete req.body.system_type;
+  delete req.body.emp_id;
   let status = await DBAction.addToTable("iatf_employee", req.body, [
-    "emp_id",
     "name",
     "designation_id",
     "department_id",
@@ -2018,6 +2034,7 @@ router.post("/iatf/addEmployee", async (req, res) => {
 });
 
 router.post("/iatf/editEmployee", async (req, res) => {
+  delete req.body.system_type; // not a DB column
   let status = await DBAction.editFromTable("iatf_employee", req.body);
   res.send(status);
 });
@@ -2124,6 +2141,9 @@ router.post("/iatf/editSchedule", async (req, res) => {
     );
     return date2.toISOString().split("T")[0];
   }
+  if (req.body.schedule_id != null && req.body.id == null) req.body.id = req.body.schedule_id;
+  delete req.body.schedule_id;
+  delete req.body.schedule_selector;
   // Store tp_code in venue field for IATF table with prefix
   if (req.body.tp_code) {
     req.body.venue = `CODE:${req.body.tp_code}`; // Store schedule code with prefix

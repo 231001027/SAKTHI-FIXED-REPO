@@ -81,11 +81,22 @@ const Additional_Filter = (props) => {
     setIsPopupOpen(false);
   };
 
-  // Helper function to get the correct data source
+  // Helper function to get the correct data source for the selected system
   const getDataSource = () => {
-    // For now, always use the original data to make it work
-    // We'll filter the trainings based on system type instead
+    if (selectedSystem === "EOHS" && eohsData) return eohsData;
+    if (selectedSystem === "IATF") return iatfData || props.data;
     return props.data;
+  };
+
+  // Lookup employeebyDept by dept id (API may use number or string keys)
+  const getEmployeesByDept = (ds, deptId) => {
+    const empByDept = ds?.employeebyDept || {};
+    return (
+      empByDept[deptId] ??
+      empByDept[String(deptId)] ??
+      empByDept[Number(deptId)] ??
+      []
+    );
   };
 
   // Helper function to normalize data structure between systems
@@ -204,57 +215,53 @@ const Additional_Filter = (props) => {
   };
 
   // Handler for system selection (IATF/EOHS)
-  const handleSystemSelection = (system) => {
+  const handleSystemSelection = async (system) => {
     setSelectedSystem(system);
     setSelectedTraining(null);
     setCurrentTraining(null);
     setCurrentTable([]);
     setColumnHeaders([]);
-    
-    console.log("Filtering trainings for system:", system);
-    
-    // Filter trainings from the existing data based on system type
-    let filteredTrainings = [];
-    
+
     if (system === "IATF") {
-      filteredTrainings = props.data.training?.filter(training => 
-        training.system_type === "IATF" || training.type === "iatf" || training.system_type === "iatf"
-      ) || [];
+      // Main.js already loads /iatf, so use it; ensure we have a ref for getDataSource
+      if (!iatfData && props.data) setIatfData(props.data);
+      const list = props.data?.training || [];
+      // Backend uses type "iat" for IATF (not "iatf")
+      const filtered = list.filter(
+        (t) =>
+          t.type === "iat" ||
+          t.type === "iatf" ||
+          t.system_type === "IATF" ||
+          t.system_type === "iatf"
+      );
+      setSystemTrainings(filtered.length ? filtered : list);
     } else if (system === "EOHS") {
-      filteredTrainings = props.data.training?.filter(training => 
-        training.system_type === "EOHS" || training.type === "eoh" || training.system_type === "eohs"
-      ) || [];
+      const list = await fetchSystemData("EOHS");
+      setSystemTrainings(Array.isArray(list) ? list : []);
     }
-    
-    console.log("Filtered trainings for", system, ":", filteredTrainings);
-    setSystemTrainings(filteredTrainings);
   };
 
   // Handler for training selection within the system
   const handleTrainingSelection = (training) => {
     setSelectedTraining(training);
     setCurrentTraining(training.id);
-    
-    // Use the original data source
-    const dataSource = props.data;
-    
-    // Set attendance data for the modal
-    const attendanceDetails = dataSource.trainingBySchedules?.[training.id] || [];
+    // Use data for the selected system (IATF or EOHS) so details load correctly
+    const dataSource =
+      selectedSystem === "EOHS"
+        ? eohsData
+        : selectedSystem === "IATF"
+          ? iatfData || props.data
+          : props.data;
+
+    const attendanceDetails =
+      dataSource?.trainingBySchedules?.[training.id] || [];
     setAttendanceData(attendanceDetails);
-    
     setCurrentTable(attendanceDetails);
-    if (!attendanceDetails || attendanceDetails.length == 0) {
+    if (!attendanceDetails || attendanceDetails.length === 0) {
       setColumnHeaders(["No Data Available"]);
     } else {
-      setColumnHeaders(
-        Object.keys(attendanceDetails[0])
-      );
+      setColumnHeaders(Object.keys(attendanceDetails[0]));
     }
-    
-    console.log("Training selected:", training);
-    console.log("Current training ID:", training.id);
-    console.log("Selected system:", selectedSystem);
-    console.log("Data source:", dataSource);
   };
   if (!props.data || !props.data.department || !props.data.training) {
     return <div>Loading data...</div>;
@@ -265,34 +272,30 @@ const Additional_Filter = (props) => {
   };
 
   const dataSource = getDataSource();
-  let trainingFiltered;
-  
-  // Filter trainings based on system type and internal/external type
+  let trainingFiltered = dataSource?.training || [];
+
+  // Filter by internal/external type when on /filter-internal or /filter-external
   if (props.type) {
-    // Filter by internal/external type
-    trainingFiltered = dataSource.training?.filter(
-      (ele) => ele.type == props.type
-    ) || [];
-  } else {
-    // Show all trainings
-    trainingFiltered = dataSource.training || [];
+    trainingFiltered = trainingFiltered.filter((ele) => ele.type == props.type);
   }
-  
-  // If a system is selected, filter trainings by system type
+
+  // When a system is selected, restrict to that system's trainings (backend: IATF = "iat", EOHS = "eoh")
   if (selectedSystem === "IATF") {
-    trainingFiltered = trainingFiltered.filter(training => 
-      training.system_type === "IATF" || training.type === "iatf" || training.system_type === "iatf"
+    trainingFiltered = trainingFiltered.filter(
+      (t) =>
+        t.type === "iat" ||
+        t.type === "iatf" ||
+        t.system_type === "IATF" ||
+        t.system_type === "iatf"
     );
   } else if (selectedSystem === "EOHS") {
-    trainingFiltered = trainingFiltered.filter(training => 
-      training.system_type === "EOHS" || training.type === "eoh" || training.system_type === "eohs"
+    trainingFiltered = trainingFiltered.filter(
+      (t) =>
+        t.type === "eoh" ||
+        t.system_type === "EOHS" ||
+        t.system_type === "eohs"
     );
   }
-  
-  console.log("Data source:", dataSource);
-  console.log("Training filtered:", trainingFiltered);
-  console.log("Selected system:", selectedSystem);
-  console.log(trainingFiltered);
 
   const openTraining = (training_id) => {
     setCurrentDept(null);
@@ -313,15 +316,16 @@ const Additional_Filter = (props) => {
     setCurrentTraining(null);
     setCurrentEmp(null);
     setCurrentDept(dept_id);
-    
-    const dataSource = getDataSource();
-    const data = dataSource.employeebyDept?.[dept_id] || [];
-    setCurrentTable(data);
 
-    if (data.length == 0) {
+    const dataSource = getDataSource();
+    const data = getEmployeesByDept(dataSource, dept_id);
+    setCurrentTable(Array.isArray(data) ? data : []);
+
+    const arr = Array.isArray(data) ? data : [];
+    if (arr.length === 0) {
       setColumnHeaders(["No Data Available"]);
     } else {
-      setColumnHeaders(Object.keys(data[0]));
+      setColumnHeaders(Object.keys(arr[0]));
     }
   };
 
@@ -741,7 +745,7 @@ const Additional_Filter = (props) => {
             {/* {console.log(props.data.employees)} */}
             {currentDept && (
               <span className="countval">
-                No of employee : {dataSource.departmentCount2?.[currentDept] || 0}
+                No of employee : {getEmployeesByDept(dataSource, currentDept).length}
                 {/* <br></br> */}
               </span>
             )}

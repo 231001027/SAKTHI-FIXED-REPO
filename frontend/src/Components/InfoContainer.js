@@ -61,6 +61,10 @@ export const InfoContainer = (props) => {
 
   const [reqDownload, setReqDownload] = useState(false);
   if (!props.data) return <></>;
+  const data = props.data;
+  const filter = data.filter || { training: data.training || [], department: data.department || [] };
+  if (!filter.training) filter.training = data.training || [];
+  if (!filter.department) filter.department = data.department || [];
 
   let isExpanded = props.expand[0];
   let setExpanded = props.expand[1];
@@ -87,10 +91,10 @@ export const InfoContainer = (props) => {
       });
     setShowDetailsTable(out);
   };
-  props.data.filter.training.forEach((element) => {
+  filter.training.forEach((element) => {
     let value;
-    if (props.data.links[element.id])
-      value = props.data.links[element.id].length;
+    if (data.links && data.links[element.id])
+      value = data.links[element.id].length;
     else value = 0;
     dataG1.push({ id: element.id, name: element.name, value: value });
   });
@@ -109,10 +113,10 @@ export const InfoContainer = (props) => {
     setShowDetailsTable(out);
   };
 
-  props.data.filter.department.forEach((element) => {
+  filter.department.forEach((element) => {
     let value;
-    if (props.data.revlinks[element.id])
-      value = props.data.revlinks[element.id].length;
+    if (data.revlinks && data.revlinks[element.id])
+      value = data.revlinks[element.id].length;
     else value = 0;
     dataG2.push({ id: element.id, name: element.name, value: value });
   });
@@ -133,15 +137,15 @@ export const InfoContainer = (props) => {
     setShowDetailsTable(out);
   };
 
-  props.data.filter.department.forEach((element) => {
+  filter.department.forEach((element) => {
     let value = 0;
-    if (props.data.employeebyDept[element.id]) {
-      let empld = props.data.employeebyDept[element.id];
+    if (data.employeebyDept && data.employeebyDept[element.id]) {
+      let empld = data.employeebyDept[element.id];
       empld.forEach((ele) => {
         let c = 0;
-        ele.training.forEach((elk) => {
+        (ele.training || []).forEach((elk) => {
           if (
-            props.data.filter.training.filter((elr) => {
+            filter.training.filter((elr) => {
               return elr.id == new String(elk);
             }).length == 1
           )
@@ -243,19 +247,19 @@ export const InfoContainer = (props) => {
               <div className="detail popup-container">
                 Training Topics :{" "}
                 <span onClick={handleOpenPopup} className="aslink">
-                  {props.data.training.length}
+                  {props.data.training?.length ?? 0}
                 </span>
               </div>
               <div className="detail popup-container">
                 Departments :{" "}
                 <span className="aslink" onClick={handleOpenPopup2}>
-                  {props.data.department.length}
+                  {props.data.department?.length ?? 0}
                 </span>
               </div>
               <div className="detail popup-container">
                 Employees Trained :{" "}
                 <span onClick={handleOpenPopup3}>
-                  {props.data.empunderTrain}
+                  {props.data.empunderTrain ?? 0}
                 </span>
               </div>
             </div>

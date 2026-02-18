@@ -23,10 +23,15 @@ const EnhancedSchedulePanel = (props) => {
     }
   }, [props.data.training]);
 
-  // Initialize current schedule
+  // Initialize current schedule and sync training/trainer from it
   useEffect(() => {
     if (props.data.schedule && props.data.schedule.length > 0) {
-      setCurrentSchedule(props.data.schedule[0]);
+      const first = props.data.schedule[0];
+      setCurrentSchedule(first);
+      const training = props.data.training?.find((t) => t.id == first.name_id);
+      if (training) setCurrentTraining(training);
+      const trainer = props.data.trainer?.find((t) => t.id == first.trainer_id);
+      if (trainer) setCurrentTrainer(trainer);
     }
   }, [props.data.schedule]);
 
@@ -49,9 +54,16 @@ const EnhancedSchedulePanel = (props) => {
     setCurrentSchedule(null);
   };
 
-  // Handle schedule selection
-  const handleScheduleChange = (selectedSchedule) => {
-    setCurrentSchedule(selectedSchedule);
+  // Handle schedule selection (selectedSchedule is option { id, name } from dropdown)
+  const handleScheduleChange = (selectedOption) => {
+    const schedule = props.data.schedule?.find((s) => s.id == selectedOption?.id);
+    if (schedule) {
+      setCurrentSchedule(schedule);
+      const training = props.data.training?.find((t) => t.id == schedule.name_id);
+      if (training) setCurrentTraining(training);
+      const trainer = props.data.trainer?.find((t) => t.id == schedule.trainer_id);
+      if (trainer) setCurrentTrainer(trainer);
+    }
   };
 
   // Handle trainer selection
@@ -63,6 +75,16 @@ const EnhancedSchedulePanel = (props) => {
   const formatDate = (dateStr) => {
     if (!dateStr) return '';
     return new Date(dateStr).toLocaleDateString();
+  };
+
+  // Format date for input[type="date"] (yyyy-mm-dd)
+  const formatDateForInput = (dateStr) => {
+    if (!dateStr) return '';
+    const d = new Date(dateStr);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
   };
 
   // Get schedule status
@@ -124,9 +146,10 @@ const EnhancedSchedulePanel = (props) => {
         />
       </FormContainer>
 
-      {/* Edit Schedule Form */}
+      {/* Edit Schedule Form - key so form re-initializes when selected schedule changes */}
       {props.data.schedule && props.data.schedule.length > 0 && (
         <FormContainer
+          key={`edit-schedule-${currentSchedule?.id ?? 'none'}`}
           dataHandler={props.dataHandler}
           action="editSchedule"
           apiPrefix={props.apiPrefix || '/eohs'}
@@ -136,7 +159,7 @@ const EnhancedSchedulePanel = (props) => {
           <SingleOptionInput
             label="Training Type"
             name="name_id"
-            value={currentTraining?.id || ''}
+            value={currentSchedule?.name_id ?? currentTraining?.id ?? ''}
             options={props.data.training?.map(training => ({
               id: training.id,
               name: training.name
@@ -144,22 +167,22 @@ const EnhancedSchedulePanel = (props) => {
             editChange={handleTrainingChange}
           />
           <SingleOptionInput
-            label="Schedule Code"
-            name="id"
+            label="Schedule"
+            name="schedule_selector"
             value={currentSchedule?.id || ''}
             options={props.data.schedule?.map(schedule => ({
               id: schedule.id,
-              name: schedule.tp_code
+              name: schedule.tp_code || schedule.venue || schedule.training_name || `Schedule ${schedule.id}`
             })) || []}
             editChange={handleScheduleChange}
           />
-          <TextInput type="number" label="Duration (Days)" name="duration" />
-          <TextInput type="date" label="Start Date" name="from_date" />
-          <TextInput label="Training Venue" name="training_area" />
+          <TextInput type="number" label="Duration (Days)" name="duration" value={currentSchedule?.duration ?? ''} />
+          <TextInput type="date" label="Start Date" name="from_date" value={formatDateForInput(currentSchedule?.from_date)} />
+          <TextInput label="Training Venue" name="training_area" value={currentSchedule?.training_area || currentSchedule?.venue || ''} />
           <SingleOptionInput
             label="Trainer"
             name="trainer_id"
-            value={currentTrainer?.id || ''}
+            value={currentTrainer?.id ?? currentSchedule?.trainer_id ?? ''}
             options={props.data.trainer?.map(trainer => ({
               id: trainer.id,
               name: trainer.name

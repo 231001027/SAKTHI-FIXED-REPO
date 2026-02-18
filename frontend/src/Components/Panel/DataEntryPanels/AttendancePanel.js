@@ -18,6 +18,34 @@ const AttendancePanel = (props) => {
   let [currentTraining, setCurrentTraining] = useState({ id: null, name: '' });
   let [availableEmployees, setAvailableEmployees] = useState([]);
 
+  // On load: set first training and first schedule so Training Code and employee list are available
+  useEffect(() => {
+    if (!props.data?.schedule?.length || !props.data?.training?.length) return;
+    const trainingsWithSchedules = props.data.training.filter((t) =>
+      props.data.schedule.some((s) => s.name_id == t.id)
+    );
+    if (trainingsWithSchedules.length === 0) return;
+    const firstTraining = trainingsWithSchedules[0];
+    const firstSchedule = props.data.schedule.find((s) => s.name_id == firstTraining.id);
+    if (firstSchedule) {
+      setCurrentTraining(firstTraining);
+      setCurrentEdit(firstSchedule);
+    }
+  }, [props.data?.training, props.data?.schedule]);
+
+  // Sync currentEdit to full schedule when it's only an option object (has id but no name_id)
+  useEffect(() => {
+    if (!props.data?.schedule?.length || !currentTraining?.id) return;
+    if (currentEdit?.id && currentEdit?.name_id != null && currentEdit.name_id == currentTraining.id) return;
+    if (currentEdit?.id && !currentEdit?.name_id) {
+      const full = props.data.schedule.find((s) => s.id == currentEdit.id);
+      if (full) setCurrentEdit(full);
+      return;
+    }
+    const forTraining = props.data.schedule.filter((s) => s.name_id == currentTraining.id);
+    if (forTraining.length > 0) setCurrentEdit(forTraining[0]);
+  }, [currentTraining?.id, currentEdit?.id, currentEdit?.name_id, props.data?.schedule]);
+
   // Auto-populate employees when training and training code are selected
   // Filter employees based on nominations for the specific schedule
   useEffect(() => {
@@ -123,22 +151,9 @@ const AttendancePanel = (props) => {
   if (props.data?.schedule?.length > 0) {
     scheduleMap = props.data.schedule.map((ele) => {
       let k = JSON.parse(JSON.stringify(ele));
-      k["name"] = k["tp_code"] || k["venue"] || `Schedule ${k.id}`;
+      k["name"] = k["tp_code"] || k["venue"] || k["name"] || `Schedule ${k.id}`;
       return k;
     });
-
-    // Handle training-schedule synchronization
-    if (currentTraining && currentEdit && currentEdit.name_id != currentTraining.id) {
-      let data = scheduleMap.filter((ele) => {
-        return ele.name_id == currentTraining.id;
-      });
-      if (data.length == 0) {
-        const training = props.data.training?.filter((ele) => ele.id == currentEdit.name_id)[0];
-        setCurrentTraining(training);
-      } else {
-        setCurrentEdit(data[0]);
-      }
-    }
   }
 
   // Debug information
@@ -274,8 +289,9 @@ const AttendancePanel = (props) => {
             });
           })()}
           editChange={(selectedSchedule) => {
-            console.log("AttendancePanel - Training Code changed to:", selectedSchedule);
-            setCurrentEdit(selectedSchedule);
+            if (!selectedSchedule?.id) return;
+            const fullSchedule = props.data.schedule?.find((s) => s.id == selectedSchedule.id);
+            setCurrentEdit(fullSchedule || selectedSchedule);
           }}
         />
 

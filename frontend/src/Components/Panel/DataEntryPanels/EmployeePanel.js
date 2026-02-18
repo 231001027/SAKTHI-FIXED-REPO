@@ -9,41 +9,49 @@ import axios from "axios";
 import { API_BASE_URL } from "../../../config";
 
 const EmployeePanel = (props) => {
+  const currentSystem = props.apiPrefix === '/iatf' ? 'IATF' : 'EOHS';
   let [employeeHint, setEmployeeHint] = useState("");
   let [currentEdit, setCurrentEdit] = useState(props.data?.employees?.[0] || {});
   const [currentDepartment, setCurrentDepartment] = useState(null);
   const [currentDesignation, setCurrentDesignation] = useState(null);
-  const [selectedSystemType, setSelectedSystemType] = useState('EOHS');
+  const [selectedSystemType, setSelectedSystemType] = useState(currentSystem);
   const [filteredDepartments, setFilteredDepartments] = useState([]);
   const [otherSystemDepartments, setOtherSystemDepartments] = useState([]);
   const [isLoadingOtherSystem, setIsLoadingOtherSystem] = useState(false);
 
-  // Filter departments based on system type
+  // Keep selected system type in sync with current panel (IATF vs EOHS)
   useEffect(() => {
-    if (props.data.department && props.data.department.length > 0) {
-      // Determine current system from apiPrefix
-      const currentSystem = props.apiPrefix === '/iatf' ? 'IATF' : 'EOHS';
-      
-      // Filter departments based on selected system type
-      let filtered = props.data.department;
-      
-      // If user selects a different system type than current, use all departments
-      if (selectedSystemType !== currentSystem) {
-        filtered = otherSystemDepartments.length > 0 ? otherSystemDepartments : props.data.department;
-      }
-      
-      setFilteredDepartments(filtered);
-      if (filtered.length > 0) {
-        setCurrentDepartment(filtered[0]);
-      }
-    }
-  }, [props.data.department, selectedSystemType, props.apiPrefix, otherSystemDepartments]);
+    setSelectedSystemType(props.apiPrefix === '/iatf' ? 'IATF' : 'EOHS');
+  }, [props.apiPrefix]);
 
-  // Fetch all departments when system type changes
+  // Build department list: use current system's data when types match, else other system's fetched list
+  useEffect(() => {
+    const currentSystem = props.apiPrefix === '/iatf' ? 'IATF' : 'EOHS';
+    const safeDepts = Array.isArray(props.data?.department) ? props.data.department : [];
+
+    let filtered;
+    if (selectedSystemType === currentSystem) {
+      filtered = safeDepts;
+    } else {
+      filtered = otherSystemDepartments.length > 0 ? otherSystemDepartments : safeDepts;
+    }
+
+    setFilteredDepartments(filtered);
+    if (filtered.length > 0) {
+      setCurrentDepartment((prev) => {
+        const stillValid = prev && filtered.some((d) => d.id === prev.id);
+        return stillValid ? prev : filtered[0];
+      });
+    } else {
+      setCurrentDepartment(null);
+    }
+  }, [props.data?.department, selectedSystemType, props.apiPrefix, otherSystemDepartments]);
+
+  // When user selects the other system type, fetch that system's departments
   useEffect(() => {
     const currentSystem = props.apiPrefix === '/iatf' ? 'IATF' : 'EOHS';
     if (selectedSystemType !== currentSystem) {
-      fetchAllDepartments();
+      fetchOtherSystemDepartments(selectedSystemType);
     }
   }, [selectedSystemType, props.apiPrefix]);
 
@@ -53,6 +61,16 @@ const EmployeePanel = (props) => {
       setCurrentDesignation(props.data.designation[0]);
     }
   }, [props.data.designation]);
+
+  // When employees list updates (e.g. after Excel upload), keep selection in sync
+  useEffect(() => {
+    const employees = props.data?.employees;
+    if (!Array.isArray(employees) || employees.length === 0) return;
+    setCurrentEdit((prev) => {
+      const stillInList = prev?.id && employees.some((e) => e.id === prev.id);
+      return stillInList ? prev : employees[0];
+    });
+  }, [props.data?.employees]);
 
   // Handle department selection
   const handleDepartmentChange = (selectedDepartment) => {
@@ -64,21 +82,17 @@ const EmployeePanel = (props) => {
     setCurrentDesignation(selectedDesignation);
   };
 
-  // Fetch all departments from main API and filter by system type
-  const fetchAllDepartments = async () => {
-    console.log(`EmployeePanel - Fetching all departments from main API`);
+  // Fetch departments from the other system's API (IATF or EOHS)
+  const fetchOtherSystemDepartments = async (system) => {
+    const endpoint = system === 'IATF' ? '/iatf' : '/eohs';
+    const url = `${API_BASE_URL}${endpoint}`;
     setIsLoadingOtherSystem(true);
     try {
-      const url = `${API_BASE_URL}/`;
-      console.log(`EmployeePanel - Fetching from URL: ${url}`);
       const response = await axios.get(url);
-      console.log(`EmployeePanel - Received all departments:`, response.data.department);
-      
-      // For now, we'll use all departments since we don't have system_type in department data
-      // In a real implementation, you would filter based on department.system_type
-      setOtherSystemDepartments(response.data.department || []);
+      const depts = response.data?.department ?? [];
+      setOtherSystemDepartments(Array.isArray(depts) ? depts : []);
     } catch (error) {
-      console.error(`Error fetching all departments:`, error);
+      console.error(`EmployeePanel - Error fetching ${system} departments:`, error);
       setOtherSystemDepartments([]);
     } finally {
       setIsLoadingOtherSystem(false);
