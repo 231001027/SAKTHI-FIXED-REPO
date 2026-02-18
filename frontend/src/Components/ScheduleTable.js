@@ -10,18 +10,29 @@ const ScheduleTable = (props) => {
   props.data.map((element) => {
     let cl = clone(element);
     delete cl.created_at;
-    cl.from_date = cl.from_date.slice(0, 10);
-    cl.to_date = cl.to_date.slice(0, 10);
+    cl.from_date = cl.from_date && cl.from_date.slice ? cl.from_date.slice(0, 10) : cl.from_date;
+    cl.to_date = cl.to_date && cl.to_date.slice ? cl.to_date.slice(0, 10) : cl.to_date;
     delete cl.name_id;
     delete cl.trainer_id;
     delete cl.updated_at;
+    if (cl.System !== undefined && cl.system === undefined) cl.system = cl.System;
+    delete cl.System; // ensure only lowercase system is used for display
     data.push(cl);
   });
-  
-  // Sort data by from_date in descending order (latest to oldest)
-  data.sort((a, b) => {
-    return new Date(b.from_date) - new Date(a.from_date);
-  });
+
+  // Already sorted by ScheduleView (system then date); keep stable order
+  const hasSystem = data.length && data[0].hasOwnProperty('system');
+  if (hasSystem) {
+    data.sort((a, b) => {
+      const order = { IATF: 0, EOHS: 1 };
+      const sysA = order[a.system] ?? 0;
+      const sysB = order[b.system] ?? 0;
+      if (sysA !== sysB) return sysA - sysB;
+      return new Date(b.from_date || 0) - new Date(a.from_date || 0);
+    });
+  } else {
+    data.sort((a, b) => new Date(b.from_date || 0) - new Date(a.from_date || 0));
+  }
 
   let columnHeaders;
   if (data.length == 0) {
@@ -97,18 +108,15 @@ const ScheduleTable = (props) => {
                         >
                           Click Me
                         </a>
-                      ) : header === "system" ? (
+                      ) : (header === "system" || header === "System") ? (
                         <span style={{ 
-                          color: trainingData[header] === 'IATF' ? '#2196F3' : '#4CAF50',
+                          color: (trainingData.system || trainingData.System) === 'IATF' ? '#2196F3' : '#4CAF50',
                           fontWeight: 'bold',
-                          backgroundColor: trainingData[header] === 'IATF' ? '#E3F2FD' : '#E8F5E8',
+                          backgroundColor: (trainingData.system || trainingData.System) === 'IATF' ? '#E3F2FD' : '#E8F5E8',
                           padding: '2px 8px',
                           borderRadius: '4px'
                         }}>
-                          {(() => {
-                            console.log(`ScheduleTable - Schedule ${trainingData.id} system value:`, trainingData[header]);
-                            return trainingData[header] || 'Unknown';
-                          })()}
+                          {trainingData.system || trainingData.System || 'Unknown'}
                         </span>
                       ) : (
                         trainingData[header]

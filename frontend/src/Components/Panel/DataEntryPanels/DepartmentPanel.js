@@ -41,7 +41,12 @@ const DepartmentPanel = (props) => {
 
   return (
     <DataOptionPanel dataLabel="Department">
-      <FormContainer dataHandler={props.dataHandler} action="addDept" apiPrefix={apiPrefix}>
+      <FormContainer
+        dataHandler={props.dataHandler}
+        action="addDept"
+        apiPrefix={apiPrefix}
+        onAddDeptSuccess={props.onAddDeptSuccess}
+      >
         <TextInput label="Department Name" name="name"></TextInput>
         <TextInput label="Department Head" name="head"></TextInput>
         <SingleOptionInput

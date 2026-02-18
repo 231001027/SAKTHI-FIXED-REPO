@@ -15,72 +15,49 @@ const ScheduleView = (props) => {
     return JSON.parse(JSON.stringify(data));
   };
 
-  // Fetch both IATF and EOHS data
+  // Fetch IATF and EOHS data (use /iatf and /eohs endpoints so schedule data loads correctly)
   useEffect(() => {
     const fetchAllData = async () => {
       setIsLoading(true);
+      let iatfData = null;
+      let eohsData = null;
+
       try {
-        const [iatfResponse, eohsResponse] = await Promise.all([
-          axios.get(API_BASE_URL),
-          axios.get(`${API_BASE_URL}/eohs`)
-        ]);
-
-        console.log("ScheduleView - IATF Data:", iatfResponse.data);
-        console.log("ScheduleView - IATF Schedules:", iatfResponse.data.schedule?.length || 0);
-        console.log("ScheduleView - EOHS Data:", eohsResponse.data);
-        console.log("ScheduleView - EOHS Schedules:", eohsResponse.data.schedule?.length || 0);
-        console.log("ScheduleView - IATF schedule sample:", iatfResponse.data.schedule?.[0]);
-        console.log("ScheduleView - EOHS schedule sample:", eohsResponse.data.schedule?.[0]);
-
-        // Combine both datasets
-        const iatfSchedulesWithSystem = (iatfResponse.data.schedule || []).map(s => ({ ...s, system: 'IATF' }));
-        const eohsSchedulesWithSystem = (eohsResponse.data.schedule || []).map(s => ({ ...s, system: 'EOHS' }));
-        
-        console.log("ScheduleView - IATF schedules with system:", iatfSchedulesWithSystem.slice(0, 2));
-        console.log("ScheduleView - EOHS schedules with system:", eohsSchedulesWithSystem.slice(0, 2));
-        
-        const combined = {
-          ...iatfResponse.data,
-          eohs: eohsResponse.data,
-          // Add EOHS schedules to main schedule array with system prefix
-          schedule: [
-            ...iatfSchedulesWithSystem,
-            ...eohsSchedulesWithSystem
-          ],
-          // Combine training data
-          training: [
-            ...(iatfResponse.data.training || []).map(t => ({ ...t, system: 'IATF' })),
-            ...(eohsResponse.data.training || []).map(t => ({ ...t, system: 'EOHS' }))
-          ],
-          // Combine attendance data
-          trainingAttendenceEmp: {
-            ...(iatfResponse.data.trainingAttendenceEmp || {}),
-            ...(eohsResponse.data.trainingAttendenceEmp || {})
-          }
-        };
-
-        console.log("ScheduleView - Combined Data:", combined);
-        console.log("ScheduleView - Combined Schedules:", combined.schedule?.length || 0);
-        console.log("ScheduleView - IATF Schedules in combined:", combined.schedule?.filter(s => s.system === 'IATF').length || 0);
-        console.log("ScheduleView - EOHS Schedules in combined:", combined.schedule?.filter(s => s.system === 'EOHS').length || 0);
-        console.log("ScheduleView - Sample schedule with system:", combined.schedule?.[0]);
-        console.log("ScheduleView - IATF training count:", combined.training?.length || 0);
-        console.log("ScheduleView - IATF trainer count:", combined.trainer?.length || 0);
-        console.log("ScheduleView - EOHS training count:", combined.eohs?.training?.length || 0);
-        console.log("ScheduleView - EOHS trainer count:", combined.eohs?.trainer?.length || 0);
-        console.log("ScheduleView - IATF training IDs:", combined.training?.map(t => t.id));
-        console.log("ScheduleView - IATF trainer IDs:", combined.trainer?.map(t => t.id));
-        console.log("ScheduleView - EOHS training IDs:", combined.eohs?.training?.map(t => t.id));
-        console.log("ScheduleView - EOHS trainer IDs:", combined.eohs?.trainer?.map(t => t.id));
-        console.log("ScheduleView - First few schedules with system property:");
-        combined.schedule?.slice(0, 3).forEach((s, i) => {
-          console.log(`  Schedule ${i + 1}: ID=${s.id}, system=${s.system}, name_id=${s.name_id}`);
-        });
-        setCombinedData(combined);
-      } catch (error) {
-        console.error("ScheduleView - Error fetching data:", error);
-        setCombinedData(props.data); // Fallback to original data
+        iatfData = (await axios.get(`${API_BASE_URL}/iatf`)).data;
+      } catch (err) {
+        console.warn("ScheduleView - IATF fetch failed:", err?.message);
       }
+      try {
+        eohsData = (await axios.get(`${API_BASE_URL}/eohs`)).data;
+      } catch (err) {
+        console.warn("ScheduleView - EOHS fetch failed:", err?.message);
+      }
+
+      if (!iatfData && !eohsData) {
+        setCombinedData(props.data || { schedule: [], training: [], trainer: [], eohs: {} });
+        setIsLoading(false);
+        return;
+      }
+      if (!iatfData) iatfData = { schedule: [], training: [], trainer: [], trainingAttendenceEmp: {} };
+      if (!eohsData) eohsData = { schedule: [], training: [], trainer: [], trainingAttendenceEmp: {} };
+
+      const iatfSchedulesWithSystem = (iatfData.schedule || []).map(({ system: _s, System: _S, ...s }) => ({ ...s, system: "IATF" }));
+      const eohsSchedulesWithSystem = (eohsData.schedule || []).map(({ system: _s, System: _S, ...s }) => ({ ...s, system: "EOHS" }));
+
+      const combined = {
+        ...iatfData,
+        eohs: eohsData,
+        schedule: [...iatfSchedulesWithSystem, ...eohsSchedulesWithSystem],
+        training: [
+          ...(iatfData.training || []).map((t) => ({ ...t, system: "IATF" })),
+          ...(eohsData.training || []).map((t) => ({ ...t, system: "EOHS" })),
+        ],
+        trainingAttendenceEmp: {
+          ...(iatfData.trainingAttendenceEmp || {}),
+          ...(eohsData.trainingAttendenceEmp || {}),
+        },
+      };
+      setCombinedData(combined);
       setIsLoading(false);
     };
 
@@ -103,12 +80,11 @@ const ScheduleView = (props) => {
     );
   }
 
-  const data = combinedData || props.data;
+  const data = combinedData || props.data || {};
+  const scheduleList = data.schedule || [];
   let outList = [];
-  console.log("ScheduleView - Processing data:", data);
-  console.log("ScheduleView - Schedule data:", data.schedule);
-  
-  data.schedule.forEach((element) => {
+
+  scheduleList.forEach((element) => {
     // For combined view, show all schedules regardless of filter
     const isTrainingInFilter = true; // Show all schedules for combined view
     const isDateInRange = true; // Show all dates for combined view
@@ -118,26 +94,43 @@ const ScheduleView = (props) => {
     
     if (isTrainingInFilter && isDateInRange) {
       let outD = clone(element);
-      
-      console.log(`ScheduleView - Schedule ${element.id} original element.system:`, element.system);
-      console.log(`ScheduleView - Schedule ${element.id} cloned outD.system:`, outD.system);
-      
-      // Get training and trainer data from the correct system
+      // Strip any backend system keys so only our 'system' is used for display
+      delete outD.System;
+      delete outD.system_type;
+
+      // Use schedule source as single source of truth: IATF/EOHS was set when we built combined.schedule
+      const sourceSystem = (element.system === 'IATF' || element.system === 'EOHS') ? element.system : null;
+
       let training = null;
       let trainer = null;
-      
-      if (element.system === 'EOHS') {
-        // For EOHS schedules, look in EOHS data
+      if (sourceSystem === 'EOHS') {
         training = data.eohs?.training?.find(t => t.id == element.name_id);
         trainer = data.eohs?.trainer?.find(t => t.id == element.trainer_id);
-      } else {
-        // For IATF schedules, look in main data (IATF data)
-        training = data.training?.find(t => t.id == element.name_id);
+      } else if (sourceSystem === 'IATF') {
+        training = data.training?.find(t => t.id == element.name_id && t.system === 'IATF');
         trainer = data.trainer?.find(t => t.id == element.trainer_id);
+      } else {
+        // Fallback when props.data has no system (e.g. after fetch error): resolve by lookup
+        const iatfT = data.training?.find(t => t.id == element.name_id);
+        const iatfR = data.trainer?.find(t => t.id == element.trainer_id);
+        const eohsT = data.eohs?.training?.find(t => t.id == element.name_id);
+        const eohsR = data.eohs?.trainer?.find(t => t.id == element.trainer_id);
+        if (iatfT || iatfR) {
+          training = iatfT || training;
+          trainer = iatfR || trainer;
+        }
+        if (eohsT || eohsR) {
+          training = training || eohsT;
+          trainer = trainer || eohsR;
+        }
       }
-      
+
+      const resolvedSystem = sourceSystem ||
+        (data.training?.some(t => t.id == element.name_id) || data.trainer?.some(t => t.id == element.trainer_id) ? 'IATF' :
+         (data.eohs?.training?.some(t => t.id == element.name_id) || data.eohs?.trainer?.some(t => t.id == element.trainer_id) ? 'EOHS' : 'IATF'));
+
       outD.training = training ? training.name : "Unknown Training";
-      outD.system = element.system || "Unknown";
+      outD.system = resolvedSystem;
       outD.trainer = trainer ? trainer.name : "N/A";
       outD.trainerType = trainer ? trainer.category : "N/A";
       
@@ -181,8 +174,12 @@ const ScheduleView = (props) => {
     }
   });
   
-  // Sort outList by from_date in descending order (latest to oldest)
+  // Sort by system (IATF first, then EOHS) then by from_date descending
   outList.sort((a, b) => {
+    const order = { IATF: 0, EOHS: 1 };
+    const sysA = order[a.system] ?? 0;
+    const sysB = order[b.system] ?? 0;
+    if (sysA !== sysB) return sysA - sysB;
     return new Date(b.from_date) - new Date(a.from_date);
   });
   
@@ -203,7 +200,32 @@ const ScheduleView = (props) => {
                 &#10006;
               </button>
               {outList.length > 0 ? (
-                <ScheduleTable data={outList}></ScheduleTable>
+                <>
+                  {(() => {
+                    const iatfList = outList.filter(s => s.system === 'IATF');
+                    const eohsList = outList.filter(s => s.system === 'EOHS');
+                    return (
+                      <>
+                        {iatfList.length > 0 && (
+                          <div style={{ marginBottom: '24px' }}>
+                            <h3 style={{ color: '#2196F3', marginBottom: '8px', fontSize: '1.1rem' }}>
+                              IATF Schedules ({iatfList.length})
+                            </h3>
+                            <ScheduleTable data={iatfList} />
+                          </div>
+                        )}
+                        {eohsList.length > 0 && (
+                          <div>
+                            <h3 style={{ color: '#4CAF50', marginBottom: '8px', fontSize: '1.1rem' }}>
+                              EOHS Schedules ({eohsList.length})
+                            </h3>
+                            <ScheduleTable data={eohsList} />
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
+                </>
               ) : (
                 <div style={{ 
                   textAlign: "center", 
@@ -216,11 +238,11 @@ const ScheduleView = (props) => {
                 }}>
                   <h2>No Schedules Found</h2>
                   <p>No training schedules found for the selected date range.</p>
-                  <p>Total IATF schedules: {data.schedule?.filter(s => s.system === 'IATF').length || 0}</p>
-                  <p>Total EOHS schedules: {data.schedule?.filter(s => s.system === 'EOHS').length || 0}</p>
-                  <p>Total schedules: {data.schedule?.length || 0}</p>
-                  <p>IATF training count: {data.filter?.training?.length || 0}</p>
-                  <p>EOHS training count: {data.eohs?.filter?.training?.length || 0}</p>
+                  <p>Total IATF schedules: {scheduleList.filter(s => s.system === 'IATF').length || 0}</p>
+                  <p>Total EOHS schedules: {scheduleList.filter(s => s.system === 'EOHS').length || 0}</p>
+                  <p>Total schedules: {scheduleList.length || 0}</p>
+                  <p>IATF training count: {data.training?.length || 0}</p>
+                  <p>EOHS training count: {data.eohs?.training?.length || 0}</p>
                   <p>Date range: {props.fromDate} to {props.toDate}</p>
                 </div>
               )}

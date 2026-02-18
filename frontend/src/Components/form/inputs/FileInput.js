@@ -116,11 +116,9 @@ const FileInput = (props) => {
           });
 
           if (departmentMatch.length === 0 && deptName) {
-            const systemType = isIATF ? "IATF" : "EOHS";
-            await axios.post(`${API_BASE_URL}/addDept`, {
+            await axios.post(`${API_BASE_URL}${apiPrefix}/addDept`, {
               name: deptName,
               head: "Auto-created from Excel",
-              system_type: systemType,
             });
             await props.dataHandler.updateData();
             await new Promise((resolve) => setTimeout(resolve, 500));

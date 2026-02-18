@@ -6,22 +6,25 @@ import DataOptionPanel from "./DataOptionPanel";
 import "../../Styles/SchedulePanel.css";
 
 const EnhancedSchedulePanel = (props) => {
-  console.log("EnhancedSchedulePanel - Component rendered with props:", props);
-  console.log("EnhancedSchedulePanel - props.apiPrefix:", props.apiPrefix);
-  console.log("EnhancedSchedulePanel - props.apiPrefix type:", typeof props.apiPrefix);
-  console.log("EnhancedSchedulePanel - props.apiPrefix value:", props.apiPrefix);
-  
   const [currentEdit, setCurrentEdit] = useState(null);
   const [currentTraining, setCurrentTraining] = useState(null);
   const [currentSchedule, setCurrentSchedule] = useState(null);
   const [currentTrainer, setCurrentTrainer] = useState(null);
 
+  // When Schedule panel opens, refetch so Training Type dropdown has latest trainings (IATF/EOHS)
+  useEffect(() => {
+    if (props.dataHandler && typeof props.dataHandler.updateData === "function") {
+      props.dataHandler.updateData();
+    }
+  }, []);
+
   // Initialize current training
   useEffect(() => {
-    if (props.data.training && props.data.training.length > 0) {
-      setCurrentTraining(props.data.training[0]);
+    const list = props.data?.training || props.data?.filter?.training;
+    if (Array.isArray(list) && list.length > 0) {
+      setCurrentTraining(list[0]);
     }
-  }, [props.data.training]);
+  }, [props.data?.training, props.data?.filter?.training]);
 
   // Initialize current schedule and sync training/trainer from it
   useEffect(() => {
@@ -111,6 +114,16 @@ const EnhancedSchedulePanel = (props) => {
     return trainer?.name || 'Unknown Trainer';
   };
 
+  const trainingList = Array.isArray(props.data?.training)
+    ? props.data.training
+    : Array.isArray(props.data?.filter?.training)
+    ? props.data.filter.training
+    : [];
+  const trainingOptions = trainingList.map((training) => ({
+    id: training.id != null ? Number(training.id) : training.id,
+    name: training.name != null ? String(training.name) : "",
+  }));
+
   return (
     <DataOptionPanel dataLabel="Schedule">
       {/* Add New Schedule Form */}
@@ -125,10 +138,7 @@ const EnhancedSchedulePanel = (props) => {
           label="Training Type"
           name="name_id"
           value={currentTraining?.id || ''}
-          options={props.data.training?.map(training => ({
-            id: training.id,
-            name: training.name
-          })) || []}
+          options={trainingOptions}
           editChange={handleTrainingChange}
         />
         <TextInput type="number" label="Duration (Days)" name="duration" />
@@ -160,10 +170,7 @@ const EnhancedSchedulePanel = (props) => {
             label="Training Type"
             name="name_id"
             value={currentSchedule?.name_id ?? currentTraining?.id ?? ''}
-            options={props.data.training?.map(training => ({
-              id: training.id,
-              name: training.name
-            })) || []}
+            options={trainingOptions}
             editChange={handleTrainingChange}
           />
           <SingleOptionInput
@@ -205,10 +212,7 @@ const EnhancedSchedulePanel = (props) => {
             label="Training Type"
             name="name_id"
             value={currentTraining?.id || ''}
-            options={props.data.training?.map(training => ({
-              id: training.id,
-              name: training.name
-            })) || []}
+            options={trainingOptions}
             editChange={handleTrainingChange}
           />
           <SingleOptionInput

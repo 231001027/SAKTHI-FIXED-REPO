@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { useLocation } from "react-router-dom";
 import "../Styles/dataentry.css";
 import FormContainer from "../Components/form/FormContainer";
 import TextInput from "../Components/form/inputs/TextInput";
@@ -18,11 +19,13 @@ import EOHSDataHandler from "../Utility/EOHSDataHandler";
 import axios from "axios";
 
 const DataEntry = (props) => {
+  const location = useLocation();
+  const isEOHSRoute = location.pathname.startsWith("/eohs");
   const [tableId, setTableId] = useState(0);
   const [systemData, setSystemData] = useState(null);
   const [systemDataHandler, setSystemDataHandler] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [currentSystem, setCurrentSystem] = useState('EOHS');
+  const [currentSystem, setCurrentSystem] = useState(() => (isEOHSRoute ? "EOHS" : "IATF"));
   
   console.log("DataEntry - Component Rendered");
   console.log("DataEntry - tableId:", tableId);
@@ -45,32 +48,23 @@ const DataEntry = (props) => {
   };
   
 
-  // Fetch data based on current system
+  // Fetch data based on current system (and when opening Schedule so Training Type list is fresh)
   useEffect(() => {
     setIsLoading(true);
     let apiEndpoint, apiUrl;
     
     // All panels use system-specific endpoints (EOHS or IATF)
-    // This ensures employees, nominations, and trainings are properly filtered
     apiEndpoint = effectiveCurrentSystem === 'IATF' ? 'iatf' : 'eohs';
     apiUrl = `${API_BASE_URL}/${apiEndpoint}`;
     
     console.log("DataEntry - useEffect triggered with effectiveCurrentSystem:", effectiveCurrentSystem);
     console.log("DataEntry - tableId:", tableId);
     console.log("DataEntry - API endpoint:", apiEndpoint);
-    console.log("DataEntry - Full API URL:", apiUrl);
     
     axios
       .get(apiUrl)
       .then((response) => {
-        console.log("DataEntry - Data received for", effectiveCurrentSystem, ":", response.data);
-        console.log("DataEntry - Department data:", response.data.department);
-        console.log("DataEntry - Department count:", response.data.department?.length || 0);
-        console.log("DataEntry - Department names:", response.data.department?.map(dept => dept.name) || []);
-        console.log("DataEntry - Schedule data:", response.data.schedule);
-        console.log("DataEntry - Schedule count:", response.data.schedule?.length || 0);
-        console.log("DataEntry - Training data:", response.data.training);
-        console.log("DataEntry - Training count:", response.data.training?.length || 0);
+        console.log("DataEntry - Data received for", effectiveCurrentSystem, "Training count:", response.data.training?.length || 0);
         setSystemData(response.data);
         const prefix = effectiveCurrentSystem === 'IATF' ? '/iatf' : '/eohs';
         setSystemDataHandler(new EOHSDataHandler(setSystemData, prefix));
@@ -81,6 +75,7 @@ const DataEntry = (props) => {
         setIsLoading(false);
       });
   }, [effectiveCurrentSystem, tableId]);
+
   const TableType = (props) => {
     return (
       <div
@@ -134,6 +129,7 @@ const DataEntry = (props) => {
                     data={systemData}
                     dataHandler={systemDataHandler}
                     apiPrefix={effectiveApiPrefix}
+                    onAddDeptSuccess={setCurrentSystem}
                   ></DepartmentPanel>
                 )}
                 {tableId == 1 && (

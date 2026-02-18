@@ -55,12 +55,36 @@ const EmployeePanel = (props) => {
     }
   }, [selectedSystemType, props.apiPrefix]);
 
-  // Initialize current designation
+  // Refetch when Employee panel is shown so Designation/Department dropdowns have latest data (e.g. after Excel upload)
   useEffect(() => {
-    if (props.data.designation && props.data.designation.length > 0) {
-      setCurrentDesignation(props.data.designation[0]);
+    if (props.dataHandler && typeof props.dataHandler.updateData === "function") {
+      props.dataHandler.updateData();
     }
-  }, [props.data.designation]);
+  }, []);
+
+  // Designation list: use both possible sources (main + filter) so dropdown is never stale
+  const designationList = Array.isArray(props.data?.designation)
+    ? props.data.designation
+    : Array.isArray(props.data?.filter?.designation)
+    ? props.data.filter.designation
+    : [];
+
+  // Initialize current designation when list updates (e.g. after Excel upload or add in Designation panel)
+  useEffect(() => {
+    const list = Array.isArray(props.data?.designation)
+      ? props.data.designation
+      : Array.isArray(props.data?.filter?.designation)
+      ? props.data.filter.designation
+      : [];
+    if (list.length > 0) {
+      setCurrentDesignation((prev) => {
+        const stillValid = prev && list.some((d) => d.id == prev.id);
+        return stillValid ? prev : list[0];
+      });
+    } else {
+      setCurrentDesignation(null);
+    }
+  }, [props.data?.designation, props.data?.filter?.designation]);
 
   // When employees list updates (e.g. after Excel upload), keep selection in sync
   useEffect(() => {
@@ -151,15 +175,15 @@ const EmployeePanel = (props) => {
           label="Designation"
           name="designation_id"
           value={currentDesignation?.id || ''}
-          options={props.data.designation?.map(designation => ({
-            id: designation.id,
-            name: designation.name
-          })) || []}
+          options={designationList.map((d) => ({
+            id: d.id,
+            name: d.name != null ? String(d.name) : ""
+          }))}
           editChange={handleDesignationChange}
         ></SingleOptionInput>
         <FileInput
           department={props.data.department}
-          designation={props.data.designation}
+          designation={designationList}
           dataHandler={props.dataHandler}
           apiPrefix={props.apiPrefix || ''}
         ></FileInput>
@@ -219,7 +243,7 @@ const EmployeePanel = (props) => {
             label="New Designation"
             name="designation_id"
             selected={currentEdit.designation_id}
-            options={props.data.designation}
+            options={designationList.map((d) => ({ id: d.id, name: d.name != null ? String(d.name) : "" }))}
             value={currentEdit.designation_id}
           ></SingleOptionInput>
         </FormContainer>

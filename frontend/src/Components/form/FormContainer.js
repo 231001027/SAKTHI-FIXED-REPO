@@ -143,6 +143,10 @@ let FormContainer = (props) => {
         }
       }
     }
+    // IATF and EOHS employee tables have no emp_id column; strip so backend never gets it
+    if ((props.action === "addEmployee" || props.action === "editEmployee") && (props.apiPrefix === "/iatf" || props.apiPrefix === "/eohs")) {
+      delete data.emp_id;
+    }
 
   console.log("=== FormContainer DEBUG ===");
   console.log("Form data being sent:", data);
@@ -156,17 +160,20 @@ let FormContainer = (props) => {
   console.log("FormContainer - tp_code field:", data.tp_code);
   console.log("FormContainer - training_area field:", data.training_area);
     
-    // Determine the correct API prefix
-    // For addDept/editDept/delDept: use props.apiPrefix when provided (so IATF/EOHS panels hit the right backend)
+    // Determine the correct API prefix so IATF data goes to /iatf and EOHS to /eohs
     const systemTypeActions = ["addDept", "editDept", "delDept"];
     let finalApiPrefix;
-    
-    if (systemTypeActions.includes(props.action) && data.system_type && !props.apiPrefix) {
+
+    if (props.action === "addDept" && (data.system_type === "IATF" || data.system_type === "EOHS")) {
+      // Add form: use the form's System Type dropdown so selecting IATF actually adds to IATF
+      finalApiPrefix = data.system_type === "IATF" ? "/iatf" : "/eohs";
+      console.log("FormContainer - addDept using form system_type:", data.system_type, "->", finalApiPrefix);
+    } else if (systemTypeActions.includes(props.action) && data.system_type && !props.apiPrefix) {
       // No apiPrefix provided: use generic endpoint that routes by system_type
       finalApiPrefix = "";
       console.log("FormContainer - Using generic endpoint for system_type action");
     } else {
-      // Use system-specific endpoint (e.g. /iatf or /eohs from panel)
+      // Use system-specific endpoint from panel (edit/delete use current panel context)
       finalApiPrefix = props.apiPrefix || "";
       if (!finalApiPrefix && props.currentSystem) {
         finalApiPrefix = props.currentSystem === 'IATF' ? '/iatf' : '/eohs';
@@ -199,13 +206,27 @@ let FormContainer = (props) => {
           setDangerLog(false);
           setLogText("Data Entry Success");
           alert("Data Entry Success");
-          // Update data after successful submission
-          try {
-            if (props.dataHandler && props.dataHandler.updateData) {
-              await props.dataHandler.updateData();
+          // When addDept succeeded, switch view to that system so Edit dropdown shows the new department
+          const didSwitchSystem = props.action === "addDept" && typeof props.onAddDeptSuccess === "function";
+          if (didSwitchSystem) {
+            const system = finalApiPrefix === "/iatf" ? "IATF" : "EOHS";
+            props.onAddDeptSuccess(system);
+          }
+          // Refetch current list (skip if we switched system — parent will refetch for the new system)
+          if (!didSwitchSystem) {
+            try {
+              if (props.dataHandler && props.dataHandler.updateData) {
+                await props.dataHandler.updateData();
+                // For add actions, refetch again after short delay so new DB row is visible (avoids "added but not showing")
+                const isAddAction = props.action && props.action.startsWith("add");
+                if (isAddAction) {
+                  await new Promise((r) => setTimeout(r, 400));
+                  await props.dataHandler.updateData();
+                }
+              }
+            } catch (updateError) {
+              console.log("FormContainer - Error updating data:", updateError);
             }
-          } catch (updateError) {
-            console.log("FormContainer - Error updating data:", updateError);
           }
         } else {
           setDangerLog(true);

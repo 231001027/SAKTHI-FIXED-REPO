@@ -213,6 +213,9 @@ class DBAction {
         return "Database connection is disabled";
       }
 
+      // Strip UI-only keys (iatf_employee/eohs_employee have no emp_id column)
+      ["emp_id", "system_type"].forEach((k) => delete jsonData[k]);
+
       // Validate required fields
       if (requiredList && !this.validateJsonKeys(jsonData, requiredList)) {
         return "Required fields are missing or empty";
@@ -265,7 +268,7 @@ class DBAction {
       const id = updateData.id;
       delete updateData.id; // Remove id from update data
       // Strip UI-only keys so they never reach the DB (avoid "Invalid column name")
-      const uiOnlyKeys = ['schedule_id', 'schedule_selector'];
+      const uiOnlyKeys = ['schedule_id', 'schedule_selector', 'emp_id', 'system_type', 'dsgn'];
       uiOnlyKeys.forEach((k) => delete updateData[k]);
 
       const columns = Object.keys(updateData);
@@ -333,6 +336,21 @@ class DBAction {
     } catch (err) {
       console.error(`Error in deleteFromTable(${tableName}):`, err.message);
       return `Error: ${err.message}`;
+    }
+  }
+
+  /** Delete all rows from a table (e.g. for clearing IATF/EOHS data). Use with care. */
+  async deleteAllFromTable(tableName) {
+    try {
+      if (!(await this.ensureConnection())) {
+        return { ok: false, message: "Database connection is disabled" };
+      }
+      const table = this.escapeTableName(tableName);
+      await this.pool.request().query(`DELETE FROM ${table}`);
+      return { ok: true };
+    } catch (err) {
+      console.error(`Error in deleteAllFromTable(${tableName}):`, err.message);
+      return { ok: false, message: err.message };
     }
   }
 

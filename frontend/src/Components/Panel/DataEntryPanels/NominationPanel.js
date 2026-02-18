@@ -5,20 +5,17 @@ import SingleOptionInput from "../../form/inputs/SingleOptionInput";
 import MultiFieldSelect from "../../form/inputs/MultiFieldSelect";
 
 const NominationPanel = (props) => {
-  console.log("=== NominationPanel START ===");
-  console.log("NominationPanel - Props received:", props);
-  console.log("NominationPanel - Data:", props.data);
-  console.log("NominationPanel - Data keys:", props.data ? Object.keys(props.data) : "No data");
-  console.log("NominationPanel - Training count:", props.data?.training?.length || 0);
-  console.log("NominationPanel - Schedule count:", props.data?.schedule?.length || 0);
-  console.log("NominationPanel - Employee count:", props.data?.employees?.length || 0);
-  console.log("NominationPanel - Department count:", props.data?.department?.length || 0);
-  
-  // State management - initialize with proper defaults
   let [employeeHint, setEmployeeHint] = useState("");
   let [currentEdit, setCurrentEdit] = useState({});
   let [currentTraining, setCurrentTraining] = useState({ id: null, name: '' });
   let [availableEmployees, setAvailableEmployees] = useState([]);
+
+  // Refetch when panel opens so schedule/training list is up to date
+  useEffect(() => {
+    if (props.dataHandler && typeof props.dataHandler.updateData === "function") {
+      props.dataHandler.updateData();
+    }
+  }, []);
 
   // On load: auto-select first training and first schedule so employee list shows
   useEffect(() => {
@@ -85,43 +82,59 @@ const NominationPanel = (props) => {
     }
   }, [currentTraining?.id, currentEdit?.id, props.data?.employees, props.data?.department, props.data?.links]);
 
-  // Add null checks for data
+  const emptyStateStyle = {
+    padding: "24px",
+    textAlign: "center",
+    backgroundColor: "#2a3f5f",
+    color: "#e0e0e0",
+    borderRadius: "8px",
+    margin: "16px 0",
+    minHeight: "120px",
+    display: "flex",
+    flexDirection: "column",
+    justifyContent: "center",
+  };
+
   if (!props.data) {
     return (
       <DataOptionPanel dataLabel="Training Nomination">
-        <div style={{ padding: "20px", textAlign: "center" }}>
-          <p>Loading data...</p>
+        <div style={emptyStateStyle}>
+          <p style={{ margin: 0, fontSize: "16px" }}>Loading data...</p>
         </div>
       </DataOptionPanel>
     );
   }
 
-  // Show message if no data available
-  if (!props.data.schedule || props.data.schedule.length === 0) {
-    console.log("NominationPanel - No schedule data available");
-    console.log("NominationPanel - props.data.schedule:", props.data.schedule);
+  const scheduleList = props.data.schedule || [];
+  const trainingList = props.data.training || [];
+
+  if (scheduleList.length === 0) {
     return (
       <DataOptionPanel dataLabel="Training Nomination">
-        <div style={{ padding: "20px", textAlign: "center" }}>
-          <p>No training schedules available. Please add schedules first.</p>
-          <div style={{ fontSize: "12px", color: "#666", marginTop: "10px" }}>
-            Debug: Schedule count = {props.data.schedule?.length || 0}
-          </div>
+        <div style={emptyStateStyle}>
+          <p style={{ margin: 0, fontSize: "16px" }}>No training schedules yet.</p>
+          <p style={{ margin: "12px 0 0", fontSize: "14px", color: "#b0b0b0" }}>
+            Add trainings under <strong>Training</strong>, then add schedules under <strong>Schedule</strong>. After that you can nominate employees here.
+          </p>
+          <p style={{ margin: "8px 0 0", fontSize: "12px", color: "#888" }}>
+            Schedules in system: {scheduleList.length}
+          </p>
         </div>
       </DataOptionPanel>
     );
   }
 
-  if (!props.data.training || props.data.training.length === 0) {
-    console.log("NominationPanel - No training data available");
-    console.log("NominationPanel - props.data.training:", props.data.training);
+  if (trainingList.length === 0) {
     return (
       <DataOptionPanel dataLabel="Training Nomination">
-        <div style={{ padding: "20px", textAlign: "center" }}>
-          <p>No training types available. Please add training types first.</p>
-          <div style={{ fontSize: "12px", color: "#666", marginTop: "10px" }}>
-            Debug: Training count = {props.data.training?.length || 0}
-          </div>
+        <div style={emptyStateStyle}>
+          <p style={{ margin: 0, fontSize: "16px" }}>No training types yet.</p>
+          <p style={{ margin: "12px 0 0", fontSize: "14px", color: "#b0b0b0" }}>
+            Add training types under <strong>Training</strong> first, then add schedules under <strong>Schedule</strong>.
+          </p>
+          <p style={{ margin: "8px 0 0", fontSize: "12px", color: "#888" }}>
+            Trainings in system: {trainingList.length}
+          </p>
         </div>
       </DataOptionPanel>
     );
@@ -166,31 +179,21 @@ const NominationPanel = (props) => {
           placeholder="Select Training"
           options={(() => {
             const trainings = props.data.training?.filter(training => {
-              // Filter trainings that have schedules
               return props.data.schedule?.some(schedule => schedule.name_id == training.id);
             }).map((training) => ({
               id: training.id,
               name: training.name,
               type: training.type
             })) || [];
-            console.log("NominationPanel - Training options:", trainings);
             return trainings;
           })()}
           editChange={(selectedTraining) => {
             if (selectedTraining && selectedTraining.id) {
               setCurrentTraining(selectedTraining);
-              console.log("NominationPanel - Training changed to:", selectedTraining);
-              
-              // Reset currentEdit when training changes
-              setCurrentEdit(null);
-              
-              // Find schedules for this training
-              const schedulesForTraining = props.data.schedule.filter(schedule => 
+              setCurrentEdit({});
+              const schedulesForTraining = props.data.schedule.filter(schedule =>
                 schedule.name_id == selectedTraining.id
               );
-              
-              console.log("NominationPanel - Schedules for training:", schedulesForTraining);
-              
               if (schedulesForTraining.length > 0) {
                 setCurrentEdit(schedulesForTraining[0]);
               }

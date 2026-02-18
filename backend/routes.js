@@ -1175,6 +1175,7 @@ router.get("/eohs", async (req, res) => {
 
 // EOHS Department Management
 router.post("/eohs/addDept", async (req, res) => {
+  delete req.body.system_type; // not a DB column, UI-only
   let status = await DBAction.addToTable("eohs_department", req.body, [
     "head",
     "name",
@@ -1187,6 +1188,7 @@ router.post("/eohs/addDept", async (req, res) => {
 });
 
 router.post("/eohs/editDept", async (req, res) => {
+  delete req.body.system_type; // not a DB column
   let status = await DBAction.editFromTable("eohs_department", req.body);
   res.send(status);
 });
@@ -1320,6 +1322,7 @@ router.post("/eohs/addEmployee", async (req, res) => {
 
 router.post("/eohs/editEmployee", async (req, res) => {
   delete req.body.system_type; // not a DB column
+  delete req.body.emp_id; // eohs_employee table has no emp_id column
   let status = await DBAction.editFromTable("eohs_employee", req.body);
   res.send(status);
 });
@@ -1888,6 +1891,7 @@ router.get("/iatf", async (req, res) => {
 
 // IATF Department Management
 router.post("/iatf/addDept", async (req, res) => {
+  delete req.body.system_type; // not a DB column, UI-only for routing
   let status = await DBAction.addToTable("iatf_department", req.body, [
     "head",
     "name",
@@ -1900,6 +1904,7 @@ router.post("/iatf/addDept", async (req, res) => {
 });
 
 router.post("/iatf/editDept", async (req, res) => {
+  delete req.body.system_type; // not a DB column
   let status = await DBAction.editFromTable("iatf_department", req.body);
   res.send(status);
 });
@@ -1927,8 +1932,6 @@ router.post("/iatf/addTraining", async (req, res) => {
     req.body.type = 'iat'; // Always 'iat' for IATF system
     delete req.body.system_type; // Remove system_type field
     console.log("IATF addTraining - Final req.body before DB insert:", req.body);
-    console.log("IATF addTraining - req.body keys:", Object.keys(req.body));
-    console.log("IATF addTraining - req.body.system_type:", req.body.system_type);
     
     let status = await DBAction.addToTable("iatf_trainingtype", req.body, [
       "description",
@@ -2035,6 +2038,7 @@ router.post("/iatf/addEmployee", async (req, res) => {
 
 router.post("/iatf/editEmployee", async (req, res) => {
   delete req.body.system_type; // not a DB column
+  delete req.body.emp_id; // iatf_employee table has no emp_id column
   let status = await DBAction.editFromTable("iatf_employee", req.body);
   res.send(status);
 });
@@ -2085,16 +2089,23 @@ router.post("/iatf/addTrainer", async (req, res) => {
 });
 
 router.post("/iatf/editTrainer", async (req, res) => {
+  delete req.body.oname;   // UI-only: "Select Trainer" dropdown, not a DB column
+  delete req.body.system_type;
   let status = await DBAction.editFromTable("iatf_trainer", req.body);
   res.send(status);
 });
 
 router.post("/iatf/delTrainer", async (req, res) => {
-  let status = await DBAction.deleteFromTable("iatf_trainer", req.body.id);
+  delete req.body.oname;   // UI-only: not a DB column
+  const id = req.body.id;
+  if (id == null || id === '') {
+    return res.status(400).send("ID is required for delete");
+  }
+  let status = await DBAction.deleteFromTable("iatf_trainer", id);
   res.send(status);
 });
 
-// IATF Schedule Management
+// IATF Schedule Management (mirrors EOHS addSchedule)
 router.post("/iatf/addSchedule", async (req, res) => {
   function addDaysToDate(dateStr, days) {
     let date2 = new Date(
@@ -2102,31 +2113,47 @@ router.post("/iatf/addSchedule", async (req, res) => {
     );
     return date2.toISOString().split("T")[0];
   }
+  // Normalize: empty string to null for optional trainer (trainer_id is nullable in DB)
+  if (req.body.trainer_id === "" || req.body.trainer_id === undefined) req.body.trainer_id = null;
+  // Ensure duration is a number for to_date calculation
+  const durationNum = parseInt(req.body.duration, 10);
+  if (isNaN(durationNum) || durationNum < 0) {
+    return res.status(400).json({ status: "error", message: "Duration must be a valid number." });
+  }
+  req.body.duration = durationNum;
   req.body["to_date"] = addDaysToDate(
     req.body.from_date,
     req.body.duration - 1
   );
-  
-  // Store tp_code in venue field for IATF table with prefix
-  if (req.body.tp_code) {
-    req.body.venue = `CODE:${req.body.tp_code}`; // Store schedule code with prefix
-    // Keep training_area field for proper display
-    if (!req.body.training_area) {
-      req.body.training_area = req.body.tp_code; // Use tp_code as training_area if not provided
+  // Store tp_code in venue field for IATF table with prefix (same as EOHS)
+  if (req.body.tp_code && String(req.body.tp_code).trim()) {
+    req.body.venue = `CODE:${String(req.body.tp_code).trim()}`;
+    if (!req.body.training_area || !String(req.body.training_area).trim()) {
+      req.body.training_area = String(req.body.tp_code).trim();
     }
     delete req.body.tp_code;
-  } else if (req.body.training_area) {
-    req.body.venue = req.body.training_area;
+  } else if (req.body.training_area && String(req.body.training_area).trim()) {
+    req.body.venue = String(req.body.training_area).trim();
   } else {
-    req.body.training_area = "TRAINING HALL"; // Default training area
+    req.body.training_area = "TRAINING HALL";
+    req.body.venue = "TRAINING HALL";
   }
-  
+  // Validate only fields that must be present for insert (trainer_id is nullable)
+  const required = ["name_id", "duration", "from_date", "to_date", "venue", "training_area"];
+  for (const key of required) {
+    if (!(key in req.body)) {
+      return res.status(400).json({ status: "error", message: `Required fields are missing or empty (missing: ${key}).` });
+    }
+    const v = req.body[key];
+    if (v === undefined || v === null || (typeof v === "string" && v.trim() === "")) {
+      return res.status(400).json({ status: "error", message: `Required fields are missing or empty (empty: ${key}).` });
+    }
+  }
   let status = await DBAction.addToTable(
     "iatf_trainingschedule",
     req.body,
-    ["name_id", "trainer_id", "duration", "from_date", "to_date", "venue", "training_area"]
+    null
   );
-  
   if (status === "Data Insertion Successfull") {
     res.json({ status: "success", message: "Schedule added successfully" });
   } else {
@@ -2166,6 +2193,33 @@ router.post("/iatf/delSchedule", async (req, res) => {
     req.body.id
   );
   res.send(status);
+});
+
+// IATF Clear All Data (for clear-iatf-data.js script)
+router.post("/iatf/clearAll", async (req, res) => {
+  const tables = [
+    "iatf_trainingattendance",
+    "iatf_trainingnomination",
+    "iatf_trainingschedule",
+    "iatf_trainingtype_department",
+    "iatf_trainingtype",
+    "iatf_employee",
+    "iatf_trainer",
+    "iatf_designation",
+    "iatf_department",
+  ];
+  try {
+    for (const table of tables) {
+      const result = await DBAction.deleteAllFromTable(table);
+      if (!result.ok) {
+        return res.status(500).json({ status: "error", message: result.message });
+      }
+    }
+    res.status(200).json({ status: "success", message: "All IATF data cleared" });
+  } catch (err) {
+    console.error("iatf/clearAll error:", err);
+    res.status(500).json({ status: "error", message: err.message });
+  }
 });
 
 // IATF Nomination Management
