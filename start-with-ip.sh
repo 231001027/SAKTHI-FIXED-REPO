@@ -25,18 +25,18 @@ sleep 5
 # Start Frontend Server with local IP
 echo "Starting Frontend Server..."
 cd "$SCRIPT_DIR/frontend"
-PORT=5001 HOST=$LOCAL_IP npm start &
+PORT=9051 HOST=$LOCAL_IP npm start &
 FRONTEND_PID=$!
 
 echo ""
 echo "============================================"
 echo "Application URLs:"
-echo "Backend API: http://$LOCAL_IP:8000"
-echo "Frontend App: http://$LOCAL_IP:5001"
+echo "Backend API: http://$LOCAL_IP:9052"
+echo "Frontend App: http://$LOCAL_IP:9051"
 echo ""
 echo "Also accessible via:"
-echo "Backend: http://localhost:8000"
-echo "Frontend: http://localhost:5001"
+echo "Backend: http://localhost:9052"
+echo "Frontend: http://localhost:9051"
 echo "============================================"
 echo ""
 echo "Both servers are running in the background."

@@ -1,5 +1,6 @@
 node_modules
 backend/.env
+backend/uploads
 backend/.env.backup*
 .env
 .env.*

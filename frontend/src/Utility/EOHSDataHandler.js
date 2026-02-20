@@ -91,7 +91,8 @@ class EOHSDataHandler {
   }
   async updateData() {
     const url = `${API_BASE_URL}${this.apiPrefix}`;
-    const response = await axios.get(url);
+    const cacheBust = `?t=${Date.now()}`;
+    const response = await axios.get(url + cacheBust);
     this.dataHandler(response.data);
   }
 }

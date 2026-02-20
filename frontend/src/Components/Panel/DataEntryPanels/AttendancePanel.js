@@ -8,15 +8,19 @@ import TextInputHint from "../../form/inputs/TextInputHint";
 import FileUpload from "../../form/inputs/FileUpload";
 
 const AttendancePanel = (props) => {
-  console.log("AttendancePanel - Props received:", props);
-  console.log("AttendancePanel - Data:", props.data);
-  
   // State management - initialize with proper defaults
   let [employeeHint, setEmployeeHint] = useState("");
   let [attendedDaysHint, setAttendedDaysHint] = useState("1");
   let [currentEdit, setCurrentEdit] = useState({});
   let [currentTraining, setCurrentTraining] = useState({ id: null, name: '' });
   let [availableEmployees, setAvailableEmployees] = useState([]);
+
+  // Refetch when panel opens or system changes
+  useEffect(() => {
+    if (props.dataHandler && typeof props.dataHandler.updateData === "function") {
+      props.dataHandler.updateData();
+    }
+  }, [props.apiPrefix]);
 
   // On load: set first training and first schedule so Training Code and employee list are available
   useEffect(() => {
@@ -50,45 +54,16 @@ const AttendancePanel = (props) => {
   // Filter employees based on nominations for the specific schedule
   useEffect(() => {
     if (currentEdit?.id && props.data?.employees && props.data?.nominationtable) {
-      console.log("=== AttendancePanel - Employee Filtering ===");
-      console.log("AttendancePanel - Schedule ID:", currentEdit.id, "Type:", typeof currentEdit.id);
-      console.log("AttendancePanel - Schedule name:", currentEdit.name);
-      console.log("AttendancePanel - Total nominations in table:", props.data.nominationtable?.length);
-      console.log("AttendancePanel - Total employees:", props.data.employees?.length);
-      
       // Get nominated employee IDs for this specific schedule
       // Convert to string for comparison to handle type mismatches
       const scheduleId = String(currentEdit.id);
-      
-      // Log first 5 nominations to see the structure
-      console.log("AttendancePanel - Sample nominations (first 5):");
-      props.data.nominationtable.slice(0, 5).forEach((nom, idx) => {
-        console.log(`  Nomination ${idx + 1}:`, {
-          id: nom.id,
-          schedule_id: nom.schedule_id,
-          employee_id: nom.employee_id,
-          schedule_id_type: typeof nom.schedule_id,
-          all_fields: nom
-        });
-      });
-      
-      console.log("AttendancePanel - Looking for schedule_id:", scheduleId);
-      
       const nominationsForSchedule = props.data.nominationtable.filter(nomination => {
         // The nomination table uses 'training_id' which is actually the schedule ID
         const nomScheduleId = String(nomination.training_id || nomination.schedule_id);
         const match = nomScheduleId === scheduleId;
-        if (match) {
-          console.log("AttendancePanel - Found matching nomination:", nomination);
-        }
         return match;
       });
-      
-      console.log("AttendancePanel - Nominations for this schedule:", nominationsForSchedule.length);
-      
       const nominatedEmployeeIds = nominationsForSchedule.map(nomination => nomination.employee_id);
-      
-      console.log("AttendancePanel - Nominated employee IDs:", nominatedEmployeeIds);
       
       // Filter employees to only show those who are nominated for this schedule
       // Convert IDs to strings for comparison
@@ -97,8 +72,6 @@ const AttendancePanel = (props) => {
         const isNominated = nominatedEmployeeIds.some(nomId => String(nomId) === employeeIdStr);
         return isNominated;
       });
-      
-      console.log("AttendancePanel - Found nominated employees:", nominatedEmployees.length);
       
       // Add department information to each employee
       const employeesWithDept = nominatedEmployees.map(employee => {
@@ -115,25 +88,61 @@ const AttendancePanel = (props) => {
         const nameB = (b.name || '').toUpperCase();
         return nameA.localeCompare(nameB);
       });
-      
-      console.log("AttendancePanel - Final employees with dept info:", sortedEmployees.length);
-      console.log("AttendancePanel - Employee names (sorted A-Z):", sortedEmployees.map(e => e.name));
       setAvailableEmployees(sortedEmployees);
     } else {
-      console.log("AttendancePanel - Missing required data:");
-      console.log("  - currentEdit?.id:", currentEdit?.id);
-      console.log("  - props.data?.employees:", props.data?.employees?.length);
-      console.log("  - props.data?.nominationtable:", props.data?.nominationtable?.length);
       setAvailableEmployees([]);
     }
   }, [currentEdit?.id, props.data?.employees, props.data?.department, props.data?.nominationtable]);
 
-  // Add null checks for data
-  if (!props.data || !props.data.schedule || !props.data.training) {
+  const emptyStateStyle = {
+    padding: "24px",
+    textAlign: "center",
+    backgroundColor: "#2a3f5f",
+    color: "#e0e0e0",
+    borderRadius: "8px",
+    margin: "16px",
+    minHeight: "140px",
+    display: "flex",
+    flexDirection: "column",
+    justifyContent: "center",
+    width: "100%",
+    boxSizing: "border-box",
+  };
+
+  if (!props.data) {
     return (
-      <DataOptionPanel dataLabel="Training Attendance">
-        <div style={{ padding: "20px", textAlign: "center" }}>
-          <p>Loading data...</p>
+      <DataOptionPanel dataLabel="Training Attendance" childCount={1}>
+        <div style={emptyStateStyle}>
+          <p style={{ margin: 0, fontSize: "16px" }}>Loading data...</p>
+        </div>
+      </DataOptionPanel>
+    );
+  }
+
+  const scheduleList = Array.isArray(props.data.schedule) ? props.data.schedule : [];
+  const trainingList = Array.isArray(props.data.training) ? props.data.training : [];
+
+  if (scheduleList.length === 0) {
+    return (
+      <DataOptionPanel dataLabel="Training Attendance" childCount={1}>
+        <div style={emptyStateStyle}>
+          <p style={{ margin: 0, fontSize: "16px" }}>No training schedules yet.</p>
+          <p style={{ margin: "12px 0 0", fontSize: "14px", color: "#b0b0b0" }}>
+            Add trainings under <strong>Training</strong>, then add schedules under <strong>Schedule</strong>, then nominate employees in <strong>Nominate Training</strong>. After that you can mark attendance here.
+          </p>
+        </div>
+      </DataOptionPanel>
+    );
+  }
+
+  if (trainingList.length === 0) {
+    return (
+      <DataOptionPanel dataLabel="Training Attendance" childCount={1}>
+        <div style={emptyStateStyle}>
+          <p style={{ margin: 0, fontSize: "16px" }}>No training types yet.</p>
+          <p style={{ margin: "12px 0 0", fontSize: "14px", color: "#b0b0b0" }}>
+            Add training types under <strong>Training</strong> first, then add schedules under <strong>Schedule</strong>.
+          </p>
         </div>
       </DataOptionPanel>
     );
@@ -144,51 +153,31 @@ const AttendancePanel = (props) => {
     currentTraining = { id: null, name: '' };
   }
 
-  // Data processing variables
-  let scheduleMap = [];
-
-  // Build schedule map with display names
-  if (props.data?.schedule?.length > 0) {
-    scheduleMap = props.data.schedule.map((ele) => {
-      let k = JSON.parse(JSON.stringify(ele));
-      k["name"] = k["tp_code"] || k["venue"] || k["name"] || `Schedule ${k.id}`;
-      return k;
-    });
-  }
-
-  // Debug information
-  console.log("AttendancePanel - Final data check:");
-  console.log("AttendancePanel - props.data:", props.data);
-  console.log("AttendancePanel - props.data.schedule:", props.data.schedule);
-  console.log("AttendancePanel - props.data.schedule length:", props.data.schedule?.length);
-  console.log("AttendancePanel - props.data.training:", props.data.training);
-  console.log("AttendancePanel - props.data.training length:", props.data.training?.length);
-  console.log("AttendancePanel - currentEdit:", currentEdit);
-  console.log("AttendancePanel - currentTraining:", currentTraining);
-
-  // Show message if no data available
-  if (!props.data.schedule || props.data.schedule.length === 0) {
-    return (
-      <DataOptionPanel dataLabel="Training Attendance">
-        <div style={{ padding: "20px", textAlign: "center" }}>
-          <p>No training schedules available. Please add schedules first.</p>
-        </div>
-      </DataOptionPanel>
-    );
-  }
-
-  if (!props.data.training || props.data.training.length === 0) {
-    return (
-      <DataOptionPanel dataLabel="Training Attendance">
-        <div style={{ padding: "20px", textAlign: "center" }}>
-          <p>No training types available. Please add training types first.</p>
-        </div>
-      </DataOptionPanel>
-    );
-  }
+  const handleRefreshData = () => {
+    if (props.dataHandler && typeof props.dataHandler.updateData === "function") {
+      props.dataHandler.updateData();
+    }
+  };
 
   return (
     <DataOptionPanel dataLabel="Training Attendance" childCount={1}>
+      <div style={{ width: "100%", marginBottom: "10px" }}>
+        <button
+          onClick={handleRefreshData}
+          style={{
+            padding: "5px 10px",
+            fontSize: "12px",
+            backgroundColor: "#6a1b9a",
+            color: "white",
+            border: "none",
+            borderRadius: "3px",
+            cursor: "pointer",
+            float: "right",
+          }}
+        >
+          Refresh Data
+        </button>
+      </div>
       <FormContainer
         dataHandler={props.dataHandler}
         action="addAttendance"
@@ -231,8 +220,6 @@ const AttendancePanel = (props) => {
           editChange={(selectedTraining) => {
             if (selectedTraining && selectedTraining.id) {
               setCurrentTraining(selectedTraining);
-              console.log("AttendancePanel - Training changed to:", selectedTraining);
-              
               // Reset currentEdit when training changes
               setCurrentEdit(null);
               
@@ -240,9 +227,6 @@ const AttendancePanel = (props) => {
               const schedulesForTraining = props.data.schedule.filter(schedule => 
                 schedule.name_id == selectedTraining.id
               );
-              
-              console.log("AttendancePanel - Schedules for training:", schedulesForTraining);
-              
               if (schedulesForTraining.length > 0) {
                 setCurrentEdit(schedulesForTraining[0]);
               }
@@ -317,8 +301,6 @@ const AttendancePanel = (props) => {
             const filteredEmployees = availableEmployees.filter(emp => {
               return emp.name && emp.name.trim() !== '';
             });
-            
-            console.log("AttendancePanel - Filtered employees for display:", filteredEmployees.length);
             return filteredEmployees;
           })()} 
         />

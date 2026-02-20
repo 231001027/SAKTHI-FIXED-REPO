@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import ReactDOM from "react-dom";
 import axios from "axios";
 import * as XLSX from "xlsx";
 import { API_BASE_URL } from "../../../config";
@@ -39,6 +40,7 @@ function parseRowToCanonical(row, headerIndexToCanonical) {
 const FileInput = (props) => {
   const [data, setData] = useState([]);
   const [uploadStatus, setUploadStatus] = useState("");
+  const [uploadProgress, setUploadProgress] = useState({ current: 0, total: 0, isUploading: false });
 
   const handleFileUpload = (event) => {
     const file = event.target.files[0];
@@ -81,7 +83,12 @@ const FileInput = (props) => {
   };
 
   const handleSendData = async () => {
-    setUploadStatus("Sending...");
+    const validRows = data.filter((r) => r.emp_id && r.name);
+    const total = Math.max(validRows.length, 1);
+    setUploadProgress({ current: 0, total, isUploading: true });
+    setUploadStatus(`Starting upload... 0 of ${total} rows`);
+    await new Promise((r) => requestAnimationFrame(r));
+    await new Promise((r) => setTimeout(r, 150));
     let successCount = 0;
     let errorCount = 0;
     let errors = [];
@@ -95,6 +102,7 @@ const FileInput = (props) => {
     const isIATF = apiPrefix.includes("iatf");
 
     try {
+      let processedCount = 0;
       for (let i = 0; i < data.length; i++) {
         const row = data[i];
 
@@ -102,6 +110,7 @@ const FileInput = (props) => {
           if (!row.emp_id || !row.name) {
             continue;
           }
+          processedCount++;
 
           let dat = { emp_id: row.emp_id, name: row.name };
 
@@ -120,9 +129,8 @@ const FileInput = (props) => {
               name: deptName,
               head: "Auto-created from Excel",
             });
-            await props.dataHandler.updateData();
-            await new Promise((resolve) => setTimeout(resolve, 500));
-            const freshDataResponse = await axios.get(`${API_BASE_URL}${apiPrefix}`);
+            await new Promise((resolve) => setTimeout(resolve, 300));
+            const freshDataResponse = await axios.get(`${API_BASE_URL}${apiPrefix}?t=${Date.now()}`);
             const freshDepartments = freshDataResponse.data.department || [];
             departmentMatch = freshDepartments.filter((ele) => {
               return (
@@ -153,9 +161,8 @@ const FileInput = (props) => {
               await axios.post(`${API_BASE_URL}${apiPrefix}/addDsgn`, {
                 name: desigName,
               });
-              await props.dataHandler.updateData();
-              await new Promise((resolve) => setTimeout(resolve, 500));
-              const freshDataResponse = await axios.get(`${API_BASE_URL}${apiPrefix}`);
+              await new Promise((resolve) => setTimeout(resolve, 300));
+              const freshDataResponse = await axios.get(`${API_BASE_URL}${apiPrefix}?t=${Date.now()}`);
               const freshDesignations = freshDataResponse.data.designation || [];
               designationMatch = freshDesignations.filter((ele) => {
                 return (
@@ -164,9 +171,8 @@ const FileInput = (props) => {
               });
               if (designationMatch.length > 0) newDesignations.push(desigName);
             } catch (designationError) {
-              await props.dataHandler.updateData();
-              await new Promise((resolve) => setTimeout(resolve, 500));
-              const freshDataResponse = await axios.get(`${API_BASE_URL}${apiPrefix}`);
+              await new Promise((resolve) => setTimeout(resolve, 300));
+              const freshDataResponse = await axios.get(`${API_BASE_URL}${apiPrefix}?t=${Date.now()}`);
               const freshDesignations = freshDataResponse.data.designation || [];
               designationMatch = freshDesignations.filter((ele) => {
                 return (
@@ -209,6 +215,8 @@ const FileInput = (props) => {
             throw new Error(msg);
           }
           successCount++;
+          setUploadProgress((p) => ({ ...p, current: processedCount }));
+          setUploadStatus(`Processing... ${processedCount} of ${total} rows (${successCount} successful)`);
         } catch (rowError) {
           errorCount++;
           const message =
@@ -217,8 +225,11 @@ const FileInput = (props) => {
             String(rowError);
           errors.push(`Row ${i + 2} (${row.name || "Unknown"}): ${message}`);
           console.error(`Error processing row ${i + 2}:`, rowError);
+          setUploadProgress((p) => ({ ...p, current: processedCount }));
+          setUploadStatus(`Processing... ${processedCount} of ${total} rows (${successCount} ok, ${errorCount} failed)`);
         }
       }
+      setUploadProgress((p) => ({ ...p, isUploading: false }));
 
       // Refresh list so uploaded employees appear (same as manual add)
       if (props.dataHandler && typeof props.dataHandler.updateData === "function") {
@@ -251,6 +262,7 @@ const FileInput = (props) => {
         alert(`⚠ UPLOAD COMPLETED WITH ERRORS\n\nSuccessful: ${successCount}\nFailed: ${errorCount}\n\nCheck the status message below for details.`);
       }
     } catch (error) {
+      setUploadProgress((p) => ({ ...p, isUploading: false }));
       setUploadStatus(`Error: ${error.message}`);
       alert(`❌ UPLOAD FAILED\n\n${error.message}\n\nPlease check the file format and try again.`);
     }
@@ -281,16 +293,78 @@ const FileInput = (props) => {
       )}
       <button 
         onClick={handleSendData} 
-        disabled={!data.length}
+        disabled={!data.length || uploadProgress.isUploading}
         style={{
           padding: "10px 20px",
           fontSize: "16px",
-          cursor: data.length ? "pointer" : "not-allowed",
-          marginTop: "10px"
+          cursor: data.length && !uploadProgress.isUploading ? "pointer" : "not-allowed",
+          marginTop: "10px",
+          opacity: uploadProgress.isUploading ? 0.7 : 1
         }}
       >
-        Upload Excel
+        {uploadProgress.isUploading ? "Uploading..." : "Upload Excel"}
       </button>
+      {uploadProgress.isUploading &&
+        ReactDOM.createPortal(
+          <div
+            style={{
+              position: "fixed",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              zIndex: 9999,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: "rgba(0,0,0,0.5)",
+            }}
+          >
+            <div
+              style={{
+                padding: "24px 32px",
+                backgroundColor: "#2a3f5f",
+                borderRadius: "12px",
+                border: "2px solid #4CAF50",
+                minWidth: "360px",
+                boxShadow: "0 4px 20px rgba(0,0,0,0.5)",
+              }}
+            >
+              <div style={{ color: "#fff", fontSize: "16px", marginBottom: "12px", fontWeight: 600 }}>
+                Uploading employees...
+              </div>
+              <div
+                style={{
+                  width: "100%",
+                  height: "24px",
+                  backgroundColor: "rgba(255,255,255,0.15)",
+                  borderRadius: "12px",
+                  overflow: "hidden",
+                  marginBottom: "8px",
+                }}
+              >
+                <div
+                  style={{
+                    width:
+                      uploadProgress.total > 0
+                        ? `${Math.min(100, (uploadProgress.current / uploadProgress.total) * 100)}%`
+                        : "30%",
+                    height: "100%",
+                    backgroundColor: "#4CAF50",
+                    transition: "width 0.3s ease",
+                    borderRadius: "12px",
+                  }}
+                />
+              </div>
+              <div style={{ color: "#b0b0b0", fontSize: "14px" }}>
+                {uploadProgress.total > 0
+                  ? `${uploadProgress.current} / ${uploadProgress.total} rows`
+                  : "Processing..."}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
       {uploadStatus && (
         <pre style={{ 
           color: uploadStatus.includes('✓') ? "lightgreen" : 

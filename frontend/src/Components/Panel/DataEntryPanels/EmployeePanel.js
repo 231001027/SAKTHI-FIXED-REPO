@@ -136,7 +136,7 @@ const EmployeePanel = (props) => {
       <FormContainer
         dataHandler={props.dataHandler}
         action="addEmployee" apiPrefix={props.apiPrefix}
-        key={Math.floor(Math.random() * 10000)}
+        key="add-employee-form"
       >
         <TextInput label="Employee ID" name="emp_id"></TextInput>
         <TextInput label="Employee Name" name="name"></TextInput>

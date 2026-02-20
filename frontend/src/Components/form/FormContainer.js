@@ -217,10 +217,12 @@ let FormContainer = (props) => {
             try {
               if (props.dataHandler && props.dataHandler.updateData) {
                 await props.dataHandler.updateData();
-                // For add actions, refetch again after short delay so new DB row is visible (avoids "added but not showing")
+                // For add actions, refetch again after delay so new DB row is visible (avoids "added but not showing")
                 const isAddAction = props.action && props.action.startsWith("add");
                 if (isAddAction) {
-                  await new Promise((r) => setTimeout(r, 400));
+                  await new Promise((r) => setTimeout(r, 500));
+                  await props.dataHandler.updateData();
+                  await new Promise((r) => setTimeout(r, 300));
                   await props.dataHandler.updateData();
                 }
               }

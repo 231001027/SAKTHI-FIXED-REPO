@@ -62,7 +62,7 @@ const DataEntry = (props) => {
     console.log("DataEntry - API endpoint:", apiEndpoint);
     
     axios
-      .get(apiUrl)
+      .get(`${apiUrl}?t=${Date.now()}`)
       .then((response) => {
         console.log("DataEntry - Data received for", effectiveCurrentSystem, "Training count:", response.data.training?.length || 0);
         setSystemData(response.data);
@@ -110,6 +110,17 @@ const DataEntry = (props) => {
       ) : (
         <>
           <div className="leftcont">
+            <div style={{
+              padding: "12px 16px",
+              marginBottom: "8px",
+              backgroundColor: effectiveCurrentSystem === "IATF" ? "#1a237e" : "#004d40",
+              color: "white",
+              fontWeight: "bold",
+              textAlign: "center",
+              borderRadius: "4px",
+            }}>
+              {effectiveCurrentSystem} Data
+            </div>
             <ul>
               {tableList.map((value, index) => {
                 const i = index;
@@ -156,7 +167,7 @@ const DataEntry = (props) => {
                   <DesignationPanel
                     data={systemData}
                     dataHandler={systemDataHandler}
-                    apiPrefix={currentSystem === 'IATF' ? '/iatf' : '/eohs'}
+                    apiPrefix={effectiveApiPrefix}
                   ></DesignationPanel>
                 )}
                 {tableId == 4 && (
@@ -173,7 +184,7 @@ const DataEntry = (props) => {
                     <EnhancedSchedulePanel
                       data={systemData}
                       dataHandler={systemDataHandler}
-                      apiPrefix={currentSystem === 'IATF' ? '/iatf' : '/eohs'}
+                      apiPrefix={effectiveApiPrefix}
                     ></EnhancedSchedulePanel>
                   </>
                 )}
@@ -187,7 +198,7 @@ const DataEntry = (props) => {
                     <NominationPanel
                       data={systemData}
                       dataHandler={systemDataHandler}
-                      apiPrefix={currentSystem === 'IATF' ? '/iatf' : '/eohs'}
+                      apiPrefix={effectiveApiPrefix}
                     ></NominationPanel>
                   </>
                 )}
@@ -201,7 +212,7 @@ const DataEntry = (props) => {
                     <AttendancePanel
                       data={systemData}
                       dataHandler={systemDataHandler}
-                      apiPrefix={currentSystem === 'IATF' ? '/iatf' : '/eohs'}
+                      apiPrefix={effectiveApiPrefix}
                     ></AttendancePanel>
                   </>
                 )}

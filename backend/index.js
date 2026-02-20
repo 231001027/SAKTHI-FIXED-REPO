@@ -8,7 +8,7 @@ const path = require("path")
 app.use(cors());
 app.use(express.json());
 
-const PORT = 8000;
+const PORT = process.env.PORT || 9052;
 
 app.use(require("./routes"));
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));

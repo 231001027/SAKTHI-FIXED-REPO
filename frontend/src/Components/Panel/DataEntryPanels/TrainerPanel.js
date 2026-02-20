@@ -11,12 +11,30 @@ const TrainerPanel = (props) => {
   let [editUpdate, setEditUpdate] = useState(false);
   const [currentDesignation, setCurrentDesignation] = useState(null);
 
-  // Initialize current designation
+  const designationList = Array.isArray(props.data?.designation)
+    ? props.data.designation
+    : Array.isArray(props.data?.filter?.designation)
+    ? props.data.filter.designation
+    : [];
+
+  // Refetch when Trainer panel opens so Designation dropdown has latest data
   useEffect(() => {
-    if (props.data?.designation && props.data.designation.length > 0) {
-      setCurrentDesignation(props.data.designation[0]);
+    if (props.dataHandler && typeof props.dataHandler.updateData === "function") {
+      props.dataHandler.updateData();
     }
-  }, [props.data?.designation]);
+  }, []);
+
+  // Sync current designation when designation list updates (e.g. after add in Designation panel)
+  useEffect(() => {
+    if (designationList.length > 0) {
+      setCurrentDesignation((prev) => {
+        const stillValid = prev && designationList.some((d) => d.id == prev.id);
+        return stillValid ? prev : designationList[0];
+      });
+    } else {
+      setCurrentDesignation(null);
+    }
+  }, [props.data?.designation, props.data?.filter?.designation]);
 
   // Add null checks to prevent errors
   if (!props.data) {
@@ -54,10 +72,7 @@ const TrainerPanel = (props) => {
           label="Designation"
           name="designation_id"
           value={currentDesignation?.id || ''}
-          options={props.data.designation?.map(designation => ({
-            id: designation.id,
-            name: designation.name
-          })) || []}
+          options={designationList.map((d) => ({ id: d.id, name: d.name != null ? String(d.name) : "" }))}
           editChange={handleDesignationChange}
         ></SingleOptionInput>
       </FormContainer>
@@ -114,7 +129,7 @@ const TrainerPanel = (props) => {
             label="Designation"
             name="designation_id"
             selected={currentEdit.designation_id}
-            options={props.data.designation}
+            options={designationList.map((d) => ({ id: d.id, name: d.name != null ? String(d.name) : "" }))}
             value={currentEdit.designation_id}
           ></SingleOptionInput>
         </FormContainer>

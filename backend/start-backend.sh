@@ -1,7 +1,7 @@
 #!/bin/bash
-# Kill any process on port 8000, then start the backend
+# Kill any process on port 9052, then start the backend
 
-PORT=8000
+PORT=9052
 PID=$(lsof -ti :$PORT 2>/dev/null)
 
 if [ -n "$PID" ]; then

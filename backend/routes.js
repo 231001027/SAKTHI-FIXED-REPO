@@ -881,21 +881,67 @@ router.post(
 // EOHS Main Data Endpoint - use local variables so only EOHS data is returned (no mixing with IATF/main)
 router.get("/eohs", async (req, res) => {
   res.status(200);
-  let employees = await DBAction.getTableData("eohs_employee");
-  let designation = await DBAction.getTableData("eohs_designation");
-  let department = await DBAction.getTableData("eohs_department");
+  const eohsEmployees = await DBAction.getTableData("eohs_employee");
+  const iatfEmployees = await DBAction.getTableData("iatf_employee");
+  let employees = [...(eohsEmployees || []), ...(iatfEmployees || [])];
+  const eohsDsgn = await DBAction.getTableData("eohs_designation");
+  const iatfDsgn = await DBAction.getTableData("iatf_designation");
+  const seen = new Set();
+  const designation = [];
+  [...eohsDsgn, ...iatfDsgn].forEach((d) => {
+    const n = (d && d.name != null) ? String(d.name).trim() : "";
+    if (n && !seen.has(n.toLowerCase())) {
+      seen.add(n.toLowerCase());
+      designation.push(d);
+    }
+  });
+  const eohsDept = await DBAction.getTableData("eohs_department");
+  const iatfDept = await DBAction.getTableData("iatf_department");
+  let department = [...(eohsDept || []), ...(iatfDept || [])];
 
-  let trainingType = await DBAction.getTableData("eohs_trainingtype");
-  let nomination = await DBAction.getTableData("eohs_trainingnomination");
+  const eohsTrainingType = await DBAction.getTableData("eohs_trainingtype");
+  const iatfTrainingType = await DBAction.getTableData("iatf_trainingtype");
+  const seenTrainingId = new Set();
+  const trainingType = [];
+  for (const t of eohsTrainingType) {
+    if (t && t.id != null && !seenTrainingId.has(Number(t.id))) {
+      seenTrainingId.add(Number(t.id));
+      trainingType.push(t);
+    }
+  }
+  for (const t of iatfTrainingType) {
+    if (t && t.id != null && !seenTrainingId.has(Number(t.id))) {
+      seenTrainingId.add(Number(t.id));
+      trainingType.push(t);
+    }
+  }
+  let eohsNom = await DBAction.getTableData("eohs_trainingnomination");
+  let iatfNom = await DBAction.getTableData("iatf_trainingnomination");
+  let nomination = [...(eohsNom || []), ...(iatfNom || [])];
   let trainingDepartment = await DBAction.getTableData(
     "eohs_trainingtype_department"
   );
+  const iatfTrainingDept = await DBAction.getTableData("iatf_trainingtype_department");
+  trainingDepartment = [...(trainingDepartment || []), ...(iatfTrainingDept || [])];
 
-  let trainer = await DBAction.getTableData("eohs_trainer");
+  const eohsTrainer = await DBAction.getTableData("eohs_trainer");
+  const iatfTrainer = await DBAction.getTableData("iatf_trainer");
+  const seenTrainer = new Set();
+  const trainer = [];
+  for (const t of eohsTrainer) {
+    const n = (t && t.name != null) ? String(t.name).trim() : "";
+    if (n && !seenTrainer.has(n.toLowerCase())) { seenTrainer.add(n.toLowerCase()); trainer.push(t); }
+  }
+  for (const t of iatfTrainer) {
+    const n = (t && t.name != null) ? String(t.name).trim() : "";
+    if (n && !seenTrainer.has(n.toLowerCase())) { seenTrainer.add(n.toLowerCase()); trainer.push(t); }
+  }
   let attendees = await DBAction.getTableData("eohs_trainingattendance");
 
   let attendence = await DBAction.getTableData("eohs_trainingattendance");
-  let schedule = await DBAction.getTableData("eohs_trainingschedule");
+  const eohsSchedule = await DBAction.getTableData("eohs_trainingschedule");
+  const iatfSchedule = await DBAction.getTableData("iatf_trainingschedule");
+  let schedule = [...(eohsSchedule || []), ...(iatfSchedule || [])];
 
   let data = {
     training: trainingType,
@@ -925,14 +971,22 @@ router.get("/eohs", async (req, res) => {
     filter: {
       training: trainingType,
       department: department,
+      designation: designation,
     },
   };
 
-  // Process data relationships (same logic as main endpoint)
+  // Process data relationships - include schedule name_ids that may not be in trainingType
   trainingType.forEach((element) => {
     data.nominationByDateTraining[element.id] = {};
     data.trainingBySchedules[element.id] = [];
     data.trainingBySchedules2[element.id] = [];
+  });
+  schedule.forEach((element) => {
+    if (element.name_id != null && !data.trainingBySchedules[element.name_id]) {
+      data.nominationByDateTraining[element.name_id] = {};
+      data.trainingBySchedules[element.name_id] = [];
+      data.trainingBySchedules2[element.name_id] = [];
+    }
   });
 
   // Initialize employeebyTraining for each schedule
@@ -1332,53 +1386,63 @@ router.post("/eohs/delEmployee", async (req, res) => {
   res.send(status);
 });
 
-// EOHS Designation Management
+// EOHS Designation Management - add to BOTH tables so designation is selectable in IATF and EOHS
 router.post("/eohs/addDsgn", async (req, res) => {
-  let status = await DBAction.addToTable("eohs_designation", req.body, [
-    "name",
-  ]);
-  if (status === "Data Insertion Successfull") {
-    res.status(200).json({ status: "success", message: status });
+  console.log("=== EOHS addDsgn START ===");
+  console.log("EOHS addDsgn - Received:", req.body);
+  const status1 = await DBAction.addToTable("eohs_designation", req.body, ["name"]);
+  const status2 = await DBAction.addToTable("iatf_designation", req.body, ["name"]);
+  const ok = status1 === "Data Insertion Successfull" && status2 === "Data Insertion Successfull";
+  console.log("EOHS addDsgn - Status:", ok ? "success (both tables)" : status1);
+  if (ok) {
+    res.status(200).json({ status: "success", message: "Data Insertion Successfull" });
   } else {
-    res.status(400).json({ status: "error", message: status });
+    res.status(400).json({ status: "error", message: status1 });
   }
 });
 
 router.post("/eohs/editDsgn", async (req, res) => {
   let status = await DBAction.editFromTable("eohs_designation", req.body);
+  if (status === "No rows updated" && req.body.id) {
+    status = await DBAction.editFromTable("iatf_designation", req.body);
+  }
   res.send(status);
 });
 
 router.post("/eohs/delDsgn", async (req, res) => {
-  let status = await DBAction.deleteFromTable(
-    "eohs_designation",
-    req.body.id
-  );
+  let status = await DBAction.deleteFromTable("eohs_designation", req.body.id);
+  if (status === "No rows deleted" && req.body.id) {
+    status = await DBAction.deleteFromTable("iatf_designation", req.body.id);
+  }
   res.send(status);
 });
 
 // EOHS Trainer Management
 router.post("/eohs/addTrainer", async (req, res) => {
-  let status = await DBAction.addToTable("eohs_trainer", req.body, [
-    "name",
-    "expertise",
-    "designation_id",
-    "category",
-  ]);
-  if (status === "Data Insertion Successfull") {
-    res.status(200).json({ status: "success", message: status });
+  const cols = ["name", "expertise", "designation_id", "category"];
+  const status1 = await DBAction.addToTable("eohs_trainer", req.body, cols);
+  const status2 = await DBAction.addToTable("iatf_trainer", req.body, cols);
+  const ok = status1 === "Data Insertion Successfull" && status2 === "Data Insertion Successfull";
+  if (ok) {
+    res.status(200).json({ status: "success", message: status1 });
   } else {
-    res.status(400).json({ status: "error", message: status });
+    res.status(400).json({ status: "error", message: status1 });
   }
 });
 
 router.post("/eohs/editTrainer", async (req, res) => {
   let status = await DBAction.editFromTable("eohs_trainer", req.body);
+  if (status === "No rows updated" && req.body.id) {
+    status = await DBAction.editFromTable("iatf_trainer", req.body);
+  }
   res.send(status);
 });
 
 router.post("/eohs/delTrainer", async (req, res) => {
   let status = await DBAction.deleteFromTable("eohs_trainer", req.body.id);
+  if (status === "No rows deleted" && req.body.id) {
+    status = await DBAction.deleteFromTable("iatf_trainer", req.body.id);
+  }
   res.send(status);
 });
 
@@ -1416,8 +1480,7 @@ router.post("/eohs/addSchedule", async (req, res) => {
     req.body.training_area = "TRAINING HALL";
     req.body.venue = "TRAINING HALL";
   }
-  
-  // Validate only fields that must be present for insert (trainer_id is nullable)
+  delete req.body.system_type;
   const required = ["name_id", "duration", "from_date", "to_date", "venue", "training_area"];
   for (const key of required) {
     if (!(key in req.body)) {
@@ -1428,7 +1491,6 @@ router.post("/eohs/addSchedule", async (req, res) => {
       return res.status(400).json({ status: "error", message: `Required fields are missing or empty (empty: ${key}).` });
     }
   }
-  
   let status = await DBAction.addToTable(
     "eohs_trainingschedule",
     req.body,
@@ -1596,21 +1658,68 @@ router.post(
 // IATF Main Data Endpoint - use local variables so only IATF data is returned (no mixing with EOHS/main)
 router.get("/iatf", async (req, res) => {
   res.status(200);
-  let employees = await DBAction.getTableData("iatf_employee");
-  let designation = await DBAction.getTableData("iatf_designation");
-  let department = await DBAction.getTableData("iatf_department");
+  const iatfEmployees = await DBAction.getTableData("iatf_employee");
+  const eohsEmployees = await DBAction.getTableData("eohs_employee");
+  let employees = [...(iatfEmployees || []), ...(eohsEmployees || [])];
+  const iatfDsgn = await DBAction.getTableData("iatf_designation");
+  const eohsDsgn = await DBAction.getTableData("eohs_designation");
+  const seen = new Set();
+  const designation = [];
+  for (const d of iatfDsgn) {
+    const n = (d && d.name != null) ? String(d.name).trim() : "";
+    if (n && !seen.has(n.toLowerCase())) { seen.add(n.toLowerCase()); designation.push(d); }
+  }
+  for (const d of eohsDsgn) {
+    const n = (d && d.name != null) ? String(d.name).trim() : "";
+    if (n && !seen.has(n.toLowerCase())) { seen.add(n.toLowerCase()); designation.push(d); }
+  }
+  const iatfDept = await DBAction.getTableData("iatf_department");
+  const eohsDept = await DBAction.getTableData("eohs_department");
+  let department = [...(iatfDept || []), ...(eohsDept || [])];
 
-  let trainingType = await DBAction.getTableData("iatf_trainingtype");
-  let nomination = await DBAction.getTableData("iatf_trainingnomination");
+  const iatfTrainingType = await DBAction.getTableData("iatf_trainingtype");
+  const eohsTrainingType = await DBAction.getTableData("eohs_trainingtype");
+  const seenTrainingId = new Set();
+  const trainingType = [];
+  for (const t of iatfTrainingType) {
+    if (t && t.id != null && !seenTrainingId.has(Number(t.id))) {
+      seenTrainingId.add(Number(t.id));
+      trainingType.push(t);
+    }
+  }
+  for (const t of eohsTrainingType) {
+    if (t && t.id != null && !seenTrainingId.has(Number(t.id))) {
+      seenTrainingId.add(Number(t.id));
+      trainingType.push(t);
+    }
+  }
+  let iatfNom = await DBAction.getTableData("iatf_trainingnomination");
+  let eohsNom = await DBAction.getTableData("eohs_trainingnomination");
+  let nomination = [...(iatfNom || []), ...(eohsNom || [])];
   let trainingDepartment = await DBAction.getTableData(
     "iatf_trainingtype_department"
   );
+  const eohsTrainingDept = await DBAction.getTableData("eohs_trainingtype_department");
+  trainingDepartment = [...(trainingDepartment || []), ...(eohsTrainingDept || [])];
 
-  let trainer = await DBAction.getTableData("iatf_trainer");
+  const iatfTrainer = await DBAction.getTableData("iatf_trainer");
+  const eohsTrainer = await DBAction.getTableData("eohs_trainer");
+  const seenTrainer = new Set();
+  const trainer = [];
+  for (const t of iatfTrainer) {
+    const n = (t && t.name != null) ? String(t.name).trim() : "";
+    if (n && !seenTrainer.has(n.toLowerCase())) { seenTrainer.add(n.toLowerCase()); trainer.push(t); }
+  }
+  for (const t of eohsTrainer) {
+    const n = (t && t.name != null) ? String(t.name).trim() : "";
+    if (n && !seenTrainer.has(n.toLowerCase())) { seenTrainer.add(n.toLowerCase()); trainer.push(t); }
+  }
   let attendees = await DBAction.getTableData("iatf_trainingattendance");
 
   let attendence = await DBAction.getTableData("iatf_trainingattendance");
-  let schedule = await DBAction.getTableData("iatf_trainingschedule");
+  const iatfSchedule = await DBAction.getTableData("iatf_trainingschedule");
+  const eohsSchedule = await DBAction.getTableData("eohs_trainingschedule");
+  let schedule = [...(iatfSchedule || []), ...(eohsSchedule || [])];
 
   let data = {
     training: trainingType,
@@ -1640,14 +1749,22 @@ router.get("/iatf", async (req, res) => {
     filter: {
       training: trainingType,
       department: department,
+      designation: designation,
     },
   };
 
-  // Process data relationships (same logic as main endpoint)
+  // Process data relationships - include schedule name_ids that may not be in trainingType
   trainingType.forEach((element) => {
     data.nominationByDateTraining[element.id] = {};
     data.trainingBySchedules[element.id] = [];
     data.trainingBySchedules2[element.id] = [];
+  });
+  schedule.forEach((element) => {
+    if (element.name_id != null && !data.trainingBySchedules[element.name_id]) {
+      data.nominationByDateTraining[element.name_id] = {};
+      data.trainingBySchedules[element.name_id] = [];
+      data.trainingBySchedules2[element.name_id] = [];
+    }
   });
 
   // Initialize employeebyTraining for each schedule
@@ -2048,43 +2165,47 @@ router.post("/iatf/delEmployee", async (req, res) => {
   res.send(status);
 });
 
-// IATF Designation Management
+// IATF Designation Management - add to BOTH tables so designation is selectable in IATF and EOHS
 router.post("/iatf/addDsgn", async (req, res) => {
-  let status = await DBAction.addToTable("iatf_designation", req.body, [
-    "name",
-  ]);
-  if (status === "Data Insertion Successfull") {
-    res.status(200).json({ status: "success", message: status });
+  console.log("=== IATF addDsgn START ===");
+  console.log("IATF addDsgn - Received:", req.body);
+  const status1 = await DBAction.addToTable("iatf_designation", req.body, ["name"]);
+  const status2 = await DBAction.addToTable("eohs_designation", req.body, ["name"]);
+  const ok = status1 === "Data Insertion Successfull" && status2 === "Data Insertion Successfull";
+  console.log("IATF addDsgn - Status:", ok ? "success (both tables)" : status1);
+  if (ok) {
+    res.status(200).json({ status: "success", message: "Data Insertion Successfull" });
   } else {
-    res.status(400).json({ status: "error", message: status });
+    res.status(400).json({ status: "error", message: status1 });
   }
 });
 
 router.post("/iatf/editDsgn", async (req, res) => {
   let status = await DBAction.editFromTable("iatf_designation", req.body);
+  if (status === "No rows updated" && req.body.id) {
+    status = await DBAction.editFromTable("eohs_designation", req.body);
+  }
   res.send(status);
 });
 
 router.post("/iatf/delDsgn", async (req, res) => {
-  let status = await DBAction.deleteFromTable(
-    "iatf_designation",
-    req.body.id
-  );
+  let status = await DBAction.deleteFromTable("iatf_designation", req.body.id);
+  if (status === "No rows deleted" && req.body.id) {
+    status = await DBAction.deleteFromTable("eohs_designation", req.body.id);
+  }
   res.send(status);
 });
 
 // IATF Trainer Management
 router.post("/iatf/addTrainer", async (req, res) => {
-  let status = await DBAction.addToTable("iatf_trainer", req.body, [
-    "name",
-    "expertise",
-    "designation_id",
-    "category",
-  ]);
-  if (status === "Data Insertion Successfull") {
-    res.status(200).json({ status: "success", message: status });
+  const cols = ["name", "expertise", "designation_id", "category"];
+  const status1 = await DBAction.addToTable("iatf_trainer", req.body, cols);
+  const status2 = await DBAction.addToTable("eohs_trainer", req.body, cols);
+  const ok = status1 === "Data Insertion Successfull" && status2 === "Data Insertion Successfull";
+  if (ok) {
+    res.status(200).json({ status: "success", message: status1 });
   } else {
-    res.status(400).json({ status: "error", message: status });
+    res.status(400).json({ status: "error", message: status1 });
   }
 });
 
@@ -2092,6 +2213,9 @@ router.post("/iatf/editTrainer", async (req, res) => {
   delete req.body.oname;   // UI-only: "Select Trainer" dropdown, not a DB column
   delete req.body.system_type;
   let status = await DBAction.editFromTable("iatf_trainer", req.body);
+  if (status === "No rows updated" && req.body.id) {
+    status = await DBAction.editFromTable("eohs_trainer", req.body);
+  }
   res.send(status);
 });
 
@@ -2102,6 +2226,9 @@ router.post("/iatf/delTrainer", async (req, res) => {
     return res.status(400).send("ID is required for delete");
   }
   let status = await DBAction.deleteFromTable("iatf_trainer", id);
+  if (status === "No rows deleted") {
+    status = await DBAction.deleteFromTable("eohs_trainer", id);
+  }
   res.send(status);
 });
 
@@ -2138,7 +2265,7 @@ router.post("/iatf/addSchedule", async (req, res) => {
     req.body.training_area = "TRAINING HALL";
     req.body.venue = "TRAINING HALL";
   }
-  // Validate only fields that must be present for insert (trainer_id is nullable)
+  delete req.body.system_type;
   const required = ["name_id", "duration", "from_date", "to_date", "venue", "training_area"];
   for (const key of required) {
     if (!(key in req.body)) {
@@ -2195,7 +2322,7 @@ router.post("/iatf/delSchedule", async (req, res) => {
   res.send(status);
 });
 
-// IATF Clear All Data (for clear-iatf-data.js script)
+// IATF Clear All Data
 router.post("/iatf/clearAll", async (req, res) => {
   const tables = [
     "iatf_trainingattendance",
@@ -2218,6 +2345,33 @@ router.post("/iatf/clearAll", async (req, res) => {
     res.status(200).json({ status: "success", message: "All IATF data cleared" });
   } catch (err) {
     console.error("iatf/clearAll error:", err);
+    res.status(500).json({ status: "error", message: err.message });
+  }
+});
+
+// EOHS Clear All Data
+router.post("/eohs/clearAll", async (req, res) => {
+  const tables = [
+    "eohs_trainingattendance",
+    "eohs_trainingnomination",
+    "eohs_trainingschedule",
+    "eohs_trainingtype_department",
+    "eohs_trainingtype",
+    "eohs_employee",
+    "eohs_trainer",
+    "eohs_designation",
+    "eohs_department",
+  ];
+  try {
+    for (const table of tables) {
+      const result = await DBAction.deleteAllFromTable(table);
+      if (!result.ok) {
+        return res.status(500).json({ status: "error", message: result.message });
+      }
+    }
+    res.status(200).json({ status: "success", message: "All EOHS data cleared" });
+  } catch (err) {
+    console.error("eohs/clearAll error:", err);
     res.status(500).json({ status: "error", message: err.message });
   }
 });
@@ -2391,7 +2545,7 @@ router.get("/check-file/:filename", async (req, res) => {
         message: 'File exists',
         encodedUrl: `/uploads/${encodeURIComponent(filename)}`,
         directUrl: `/uploads/${filename}`,
-        accessUrl: `http://localhost:8000/uploads/${encodeURIComponent(filename)}`
+        accessUrl: `http://localhost:9052/uploads/${encodeURIComponent(filename)}`
       });
     });
   } catch (error) {

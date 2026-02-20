@@ -6,7 +6,8 @@ const SingleOptionInput = (props) => {
     
     // Call editChange first to update parent state
     if (props.editChange) {
-      const selectedOption = props.options.filter((ele) => ele.id == e.target.value)[0];
+      const opts = Array.isArray(props.options) ? props.options : [];
+      const selectedOption = opts.filter((ele) => ele.id == e.target.value)[0];
       if (selectedOption) {
         props.editChange(selectedOption);
       }
@@ -37,7 +38,7 @@ const SingleOptionInput = (props) => {
         value={props.value || props.selected || ''}
       >
         <option value="">{props.placeholder || "Select an option..."}</option>
-        {props.options.map((element) => {
+        {(Array.isArray(props.options) ? props.options : []).map((element) => {
           return (
             <option key={element.id} value={element.id}>
               {element.name}

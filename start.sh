@@ -22,18 +22,18 @@ sleep 5
 # Start Frontend Server
 echo "Starting Frontend Server..."
 cd "$SCRIPT_DIR/frontend"
-PORT=5001 HOST=0.0.0.0 npm start &
+PORT=9051 HOST=0.0.0.0 npm start &
 FRONTEND_PID=$!
 
 echo ""
 echo "============================================"
 echo "Application URLs:"
-echo "Backend API: http://localhost:8000"
-echo "Frontend App: http://localhost:5001"
+echo "Backend API: http://localhost:9052"
+echo "Frontend App: http://localhost:9051"
 echo ""
 echo "Network access:"
-echo "Backend: http://0.0.0.0:8000"
-echo "Frontend: http://0.0.0.0:5001"
+echo "Backend: http://0.0.0.0:9052"
+echo "Frontend: http://0.0.0.0:9051"
 echo "============================================"
 echo ""
 echo "Both servers are running in the background."

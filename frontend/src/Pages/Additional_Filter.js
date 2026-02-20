@@ -658,7 +658,7 @@ const Additional_Filter = (props) => {
                                     href={
                                       "http://" +
                                       window.location.hostname +
-                                      ":8000/media/" +
+                                      ":9052/media/" +
                                       trainingData[header]
                                     }
                                   >

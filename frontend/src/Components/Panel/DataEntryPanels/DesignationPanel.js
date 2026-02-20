@@ -46,6 +46,12 @@ const DesignationPanel = (props) => {
     );
   }
   const hasDesignations = designationOptions.length > 0;
+  const emptyMsg = (
+    <div style={{ padding: "16px", background: "#f0f0f0", borderRadius: "8px", marginTop: "12px" }}>
+      <p style={{ margin: 0 }}>No designations in the list yet. Add one above — it will appear here after you add it.</p>
+      <p style={{ margin: "8px 0 0 0", fontSize: "13px", color: "#666" }}>If you just added one, the list will refresh in a moment.</p>
+    </div>
+  );
   return (
     <DataOptionPanel dataLabel="Designation">
       <FormContainer
@@ -58,48 +64,47 @@ const DesignationPanel = (props) => {
         <div></div>
       </FormContainer>
       {hasDesignations ? (
-        <>
-          <FormContainer
-            dataHandler={props.dataHandler}
-            action="editDsgn"
-            apiPrefix={props.apiPrefix}
-            additionalData={currentEdit.id ? [{ name: "id", value: currentEdit.id }] : []}
-          >
-            <SingleOptionInput
-              label="Designation"
-              name="dsgn"
-              options={designationOptions}
-              selected={currentEdit.id}
-              editChange={setCurrentEdit}
-            ></SingleOptionInput>
-            <TextInput
-              label="New Designation name"
-              value={currentEdit.name}
-              name="name"
-            ></TextInput>
-          </FormContainer>
-          <FormContainer
-            dataHandler={props.dataHandler}
-            action="delDsgn"
-            apiPrefix={props.apiPrefix}
-            additionalData={currentEdit.id ? [{ name: "id", value: currentEdit.id }] : []}
-            checkLen={designations.length}
-          >
-            <SingleOptionInput
-              label="Designation"
-              name="dsgn"
-              options={designationOptions}
-              selected={currentEdit.id}
-              editChange={setCurrentEdit}
-            ></SingleOptionInput>
-            <div></div>
-          </FormContainer>
-        </>
+        <FormContainer
+          dataHandler={props.dataHandler}
+          action="editDsgn"
+          apiPrefix={props.apiPrefix}
+          additionalData={currentEdit.id ? [{ name: "id", value: currentEdit.id }] : []}
+        >
+          <SingleOptionInput
+            label="Designation"
+            name="dsgn"
+            options={designationOptions}
+            selected={currentEdit.id}
+            editChange={setCurrentEdit}
+          ></SingleOptionInput>
+          <TextInput
+            label="New Designation name"
+            value={currentEdit.name}
+            name="name"
+          ></TextInput>
+        </FormContainer>
       ) : (
-        <div style={{ padding: "16px", background: "#f0f0f0", borderRadius: "8px", marginTop: "12px" }}>
-          <p style={{ margin: 0 }}>No designations in the list yet. Add one above — it will appear here after you add it.</p>
-          <p style={{ margin: "8px 0 0 0", fontSize: "13px", color: "#666" }}>If you just added one, the list will refresh in a moment.</p>
-        </div>
+        emptyMsg
+      )}
+      {hasDesignations ? (
+        <FormContainer
+          dataHandler={props.dataHandler}
+          action="delDsgn"
+          apiPrefix={props.apiPrefix}
+          additionalData={currentEdit.id ? [{ name: "id", value: currentEdit.id }] : []}
+          checkLen={designations.length}
+        >
+          <SingleOptionInput
+            label="Designation"
+            name="dsgn"
+            options={designationOptions}
+            selected={currentEdit.id}
+            editChange={setCurrentEdit}
+          ></SingleOptionInput>
+          <div></div>
+        </FormContainer>
+      ) : (
+        emptyMsg
       )}
     </DataOptionPanel>
   );

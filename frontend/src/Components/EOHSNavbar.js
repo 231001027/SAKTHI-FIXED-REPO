@@ -33,7 +33,7 @@ const EOHSNavbar = () => {
             </ul>
           </li>
           <li>
-            <Link className="a" to="/data-entry">
+            <Link className="a" to="/eohs/data-entry">
               ADD DATA
             </Link>
           </li>

@@ -29,16 +29,18 @@ const DataOptionPanel = (props) => {
         )}
       </div>
       {props.childCount ? (
-        // If childCount is provided, render children directly
-        React.Children.map(props.children, (child, index) => {
-          if (React.isValidElement(child)) {
-            return React.cloneElement(child, {
-              key: Math.floor(Math.random() * 10000),
-              apiPrefix: props.apiPrefix,
-            });
-          }
-          return child;
-        })
+        // If childCount is provided, render children in a full-width wrapper
+        <div style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "stretch" }}>
+          {React.Children.map(props.children, (child, index) => {
+            if (React.isValidElement(child)) {
+              return React.cloneElement(child, {
+                key: `child-${index}`,
+                apiPrefix: props.apiPrefix,
+              });
+            }
+            return child;
+          })}
+        </div>
       ) : (
         // Original behavior for array-based children
         props.children[panelType] && React.cloneElement(props.children[panelType], {

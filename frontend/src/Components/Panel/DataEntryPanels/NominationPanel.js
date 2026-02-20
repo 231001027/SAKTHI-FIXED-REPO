@@ -10,12 +10,12 @@ const NominationPanel = (props) => {
   let [currentTraining, setCurrentTraining] = useState({ id: null, name: '' });
   let [availableEmployees, setAvailableEmployees] = useState([]);
 
-  // Refetch when panel opens so schedule/training list is up to date
+  // Refetch when panel opens or system changes so schedule/training list is up to date
   useEffect(() => {
     if (props.dataHandler && typeof props.dataHandler.updateData === "function") {
       props.dataHandler.updateData();
     }
-  }, []);
+  }, [props.apiPrefix]);
 
   // On load: auto-select first training and first schedule so employee list shows
   useEffect(() => {
@@ -88,16 +88,18 @@ const NominationPanel = (props) => {
     backgroundColor: "#2a3f5f",
     color: "#e0e0e0",
     borderRadius: "8px",
-    margin: "16px 0",
-    minHeight: "120px",
+    margin: "16px",
+    minHeight: "140px",
     display: "flex",
     flexDirection: "column",
     justifyContent: "center",
+    width: "100%",
+    boxSizing: "border-box",
   };
 
   if (!props.data) {
     return (
-      <DataOptionPanel dataLabel="Training Nomination">
+      <DataOptionPanel dataLabel="Training Nomination" childCount={1}>
         <div style={emptyStateStyle}>
           <p style={{ margin: 0, fontSize: "16px" }}>Loading data...</p>
         </div>
@@ -105,19 +107,39 @@ const NominationPanel = (props) => {
     );
   }
 
-  const scheduleList = props.data.schedule || [];
-  const trainingList = props.data.training || [];
+  const scheduleList = Array.isArray(props.data.schedule) ? props.data.schedule : [];
+  const trainingList = Array.isArray(props.data.training) ? props.data.training : [];
 
   if (scheduleList.length === 0) {
+    const systemLabel = (props.apiPrefix || "").includes("iatf") ? "IATF" : "EOHS";
     return (
-      <DataOptionPanel dataLabel="Training Nomination">
+      <DataOptionPanel dataLabel="Training Nomination" childCount={1}>
+        <div style={{ marginBottom: "10px", textAlign: "right" }}>
+          <button
+            onClick={() => props.dataHandler?.updateData?.()}
+            style={{
+              padding: "5px 10px",
+              fontSize: "12px",
+              backgroundColor: "#6a1b9a",
+              color: "white",
+              border: "none",
+              borderRadius: "3px",
+              cursor: "pointer",
+            }}
+          >
+            Refresh Data
+          </button>
+        </div>
         <div style={emptyStateStyle}>
           <p style={{ margin: 0, fontSize: "16px" }}>No training schedules yet.</p>
           <p style={{ margin: "12px 0 0", fontSize: "14px", color: "#b0b0b0" }}>
             Add trainings under <strong>Training</strong>, then add schedules under <strong>Schedule</strong>. After that you can nominate employees here.
           </p>
           <p style={{ margin: "8px 0 0", fontSize: "12px", color: "#888" }}>
-            Schedules in system: {scheduleList.length}
+            Viewing <strong>{systemLabel}</strong> data • Schedules in system: {scheduleList.length}
+          </p>
+          <p style={{ margin: "8px 0 0", fontSize: "12px", color: "#888" }}>
+            Tip: Use <strong>ADD DATA</strong> from <strong>IATF</strong> (home) for IATF schedules, or from <strong>EOHS</strong> for EOHS schedules. Click <strong>Refresh Data</strong> above after adding.
           </p>
         </div>
       </DataOptionPanel>
@@ -126,7 +148,7 @@ const NominationPanel = (props) => {
 
   if (trainingList.length === 0) {
     return (
-      <DataOptionPanel dataLabel="Training Nomination">
+      <DataOptionPanel dataLabel="Training Nomination" childCount={1}>
         <div style={emptyStateStyle}>
           <p style={{ margin: 0, fontSize: "16px" }}>No training types yet.</p>
           <p style={{ margin: "12px 0 0", fontSize: "14px", color: "#b0b0b0" }}>

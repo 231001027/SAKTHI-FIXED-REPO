@@ -5,18 +5,29 @@ import TextInput from "../../form/inputs/TextInput";
 import DataOptionPanel from "./DataOptionPanel";
 import "../../Styles/SchedulePanel.css";
 
+const SYSTEM_OPTIONS = [
+  { id: "IATF", name: "IATF" },
+  { id: "EOHS", name: "EOHS" },
+];
+
 const EnhancedSchedulePanel = (props) => {
   const [currentEdit, setCurrentEdit] = useState(null);
   const [currentTraining, setCurrentTraining] = useState(null);
   const [currentSchedule, setCurrentSchedule] = useState(null);
   const [currentTrainer, setCurrentTrainer] = useState(null);
+  const [systemType, setSystemType] = useState(
+    props.apiPrefix === "/iatf" ? "IATF" : "EOHS"
+  );
 
-  // When Schedule panel opens, refetch so Training Type dropdown has latest trainings (IATF/EOHS)
+  useEffect(() => {
+    setSystemType(props.apiPrefix === "/iatf" ? "IATF" : "EOHS");
+  }, [props.apiPrefix]);
+
   useEffect(() => {
     if (props.dataHandler && typeof props.dataHandler.updateData === "function") {
       props.dataHandler.updateData();
     }
-  }, []);
+  }, [props.apiPrefix]);
 
   // Initialize current training
   useEffect(() => {
@@ -119,39 +130,67 @@ const EnhancedSchedulePanel = (props) => {
     : Array.isArray(props.data?.filter?.training)
     ? props.data.filter.training
     : [];
-  const trainingOptions = trainingList.map((training) => ({
+  const trainingOptions = (trainingList || []).map((training) => ({
     id: training.id != null ? Number(training.id) : training.id,
     name: training.name != null ? String(training.name) : "",
   }));
+
+  if (!props.data) {
+    return (
+      <div style={{ padding: "20px", textAlign: "center", color: "#fff" }}>
+        <p>Loading schedule data...</p>
+      </div>
+    );
+  }
 
   return (
     <DataOptionPanel dataLabel="Schedule">
       {/* Add New Schedule Form */}
       <FormContainer
+        key="add-schedule-form"
         dataHandler={props.dataHandler}
         action="addSchedule"
-        apiPrefix={props.apiPrefix || '/eohs'}
+        apiPrefix={systemType === "IATF" ? "/iatf" : "/eohs"}
       >
         <h3 style={{ color: '#6a1b9a', marginBottom: '15px' }}>Add New Schedule</h3>
+        <SingleOptionInput
+          label="System Type"
+          name="system_type"
+          value={systemType}
+          options={SYSTEM_OPTIONS}
+          editChange={(opt) => opt && opt.id && setSystemType(opt.id)}
+        />
         <TextInput label="Schedule Code" name="tp_code" />
+        {trainingOptions.length === 0 && (
+          <div style={{ color: "#ffa726", fontSize: "13px", marginBottom: "8px" }}>
+            No trainings yet. Add trainings in the <strong>Training</strong> section first.
+          </div>
+        )}
         <SingleOptionInput
           label="Training Type"
           name="name_id"
           value={currentTraining?.id || ''}
           options={trainingOptions}
+          placeholder={trainingOptions.length === 0 ? "Add trainings first" : "Select an option..."}
           editChange={handleTrainingChange}
         />
         <TextInput type="number" label="Duration (Days)" name="duration" />
         <TextInput type="date" label="Start Date" name="from_date" />
         <TextInput label="Training Venue" name="training_area" />
+        {(!props.data.trainer || props.data.trainer.length === 0) && (
+          <div style={{ color: "#ffa726", fontSize: "13px", marginBottom: "8px" }}>
+            No trainers yet. Add trainers in the <strong>Trainer</strong> section first.
+          </div>
+        )}
         <SingleOptionInput
           label="Trainer"
           name="trainer_id"
           value={currentTrainer?.id || ''}
-          options={props.data.trainer?.map(trainer => ({
+          options={(props.data.trainer || []).map(trainer => ({
             id: trainer.id,
-            name: trainer.name
-          })) || []}
+            name: trainer.name != null ? String(trainer.name) : ""
+          }))}
+          placeholder={(!props.data.trainer || props.data.trainer.length === 0) ? "Add trainers first" : "Select an option..."}
           editChange={handleTrainerChange}
         />
       </FormContainer>
